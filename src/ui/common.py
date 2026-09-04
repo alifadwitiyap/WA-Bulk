@@ -23,16 +23,7 @@ LABEL_MAP = {key: label for key, _, label in PAGE_DEFS}
 
 
 def _inject_css() -> None:
-    """Inject global CSS for modern look. Called once per session.
-
-    Guarded against re-injection because Streamlit reruns this module top-to-bottom
-    on every widget interaction. Without the guard, the inline <style> block
-    accumulates in the DOM (~600 copies after extended sessions) and pushes
-    real widgets off-screen.
-    """
-    if st.session_state.get("_css_injected"):
-        return
-    st.session_state["_css_injected"] = True
+    """Inject global CSS for modern look. Called once per page load."""
     st.markdown(
         """
 <style>
