@@ -1,0 +1,15 @@
+# WA-Bulk — Streamlit server config
+# Konsisten dengan build Streamlit 1.49.1 (pinned di pyproject.toml).
+
+[server]
+enableCORS = false
+enableXsrfProtection = true
+# Round 3: disable WS compression — permessage-deflate extension rentan drop
+# frames kalau ada proxy/intermediary (wslrelay di WSL2 backend Docker Desktop
+# Windows) yang tidak handle deflate stream dengan benar. Trade-off: bandwidth
+# lebih besar untuk update messages, tapi WebSocket connect reliable.
+enableWebsocketCompression = false
+maxUploadSize = 50
+
+[browser]
+gatherUsageStats = false

@@ -1,0 +1,19 @@
+# WA-Bulk full stack - WA-Bulk + OpenWA bersamaan
+# Pakai: docker compose -f docker-compose.yml -f docker-compose.with-openwa.yml up -d
+# File ini me-reuse OpenWA compose dari D:/tools/openWA/OpenWA via include jika ada,
+# tapi untuk portabilitas, kita define service minimal untuk auto-up OpenWA
+# Jika Anda sudah punya OpenWA terpisah di D:\tools\openWA\OpenWA, file ini opsional.
+
+# Opsi 1: include OpenWA compose asli (butuh Docker Compose v2.17+)
+# include:
+#   - path: D:/tools/openWA/OpenWA/docker-compose.yml
+#     project_directory: D:/tools/openWA/OpenWA
+
+# Opsi 2: service proxy minimal - cukup pastikan openwa-api running
+# (Jika include tidak work di Windows path, setup.ps1 akan jalankan OpenWA secara terpisah)
+services:
+  # dummy - tidak dipakai, hanya dokumentasi
+  _note:
+    image: alpine:3.19
+    profiles: ["note"]
+    command: ["echo", "Gunakan .\\scripts\\up.ps1 untuk start WA-Bulk + OpenWA bersamaan, atau docker compose -f docker-compose.yml up -d + cd D:\\tools\\openWA\\OpenWA && docker compose up -d"]

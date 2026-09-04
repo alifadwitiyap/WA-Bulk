@@ -1,0 +1,65 @@
+# WA-Bulk + OpenWA — HUB version (untuk Docker Hub / dynamic path)
+# File ini membuat: WA-Bulk + OpenWA nyala bareng, path OpenWA relatif ke repo ini.
+# Cara pakai:
+#   docker compose -f docker-compose.hub.yml up -d --build
+#   Buka http://localhost:8501 -> Setup (paling bawah) -> Cek Koneksi Lengkap
+
+services:
+  openwa:
+    build:
+      context: ./OpenWA
+      dockerfile: Dockerfile
+    image: openwa-openwa-api:latest
+    container_name: openwa-api
+    ports:
+      - "127.0.0.1:2785:2785"
+    volumes:
+      - openwa_data:/app/data
+    environment:
+      SSRF_ALLOWED_HOSTS: "host.docker.internal"
+      API_PORT: "2785"
+      WEBHOOK_SSRF_PROTECT: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:2785/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  wa-bulk:
+    build: .
+    image: wa-bulk:latest
+    container_name: wa-bulk
+    ports:
+      - "8501:8501"
+      - "8502:8502"
+    env_file:
+      - .env
+    environment:
+      OPENWA_BASE_URL: "http://openwa:2785"
+      WEBHOOK_PUBLIC_URL: "http://host.docker.internal:8502/webhook/openwa"
+      TZ: "Asia/Jakarta"
+    volumes:
+      - wa_data:/app/data
+      - wa_logs:/app/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      openwa:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8502/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  wa_data:
+  openwa_data:
+    name: openwa_openwa-data
+  wa_logs:

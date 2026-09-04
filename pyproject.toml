@@ -1,0 +1,47 @@
+[project]
+name = "wa-bulk"
+version = "0.1.0"
+description = "WhatsApp bulk messaging application with responsible sending guard"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "streamlit>=1.49,<1.50",  # pinned: 1.50+ switched to Vite/Rolldown bundle — causes theme.sidebar.textColor crash with WA-Bulk CSS injection
+    "pandas",
+    "openpyxl",
+    "sqlalchemy>=2.0",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "python-dotenv",
+    "apscheduler",
+    "httpx",
+    "python-json-logger",
+    "fastapi",
+    "uvicorn",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "ruff",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+exclude = ["scripts", "data", "logs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
