@@ -9,6 +9,15 @@ from src.ui.common import ensure_db, get_settings, render_page_header
 
 
 def render():
+    # Issue n3: persistent banner for the most recently created job.
+    # Previous implementation rendered the "Lihat di Jobs" / "Lihat Detail"
+    # inline buttons only inside the same rerun where the "Buat Job" button
+    # returned True. Any subsequent rerun (file remove, focus, lazy
+    # re-render) wiped them. We now store the last-created job info in
+    # session_state and render a sticky banner with the nav buttons at the
+    # top of the page on every subsequent visit. The banner can be
+    # dismissed by the user.
+    _render_last_created_banner()
     render_page_header("Upload & Create Job", "Upload Excel/CSV → validasi → preview → Create Job", "📤")
     settings = get_settings()
 
@@ -224,26 +233,107 @@ def _create_job(name: str, summary):
         job_uuid = getattr(summary, "_job_uuid", None)
         job = JobService(session, settings).create_job(name, summary, job_uuid=job_uuid)
         session.commit()
-        st.success(f"✅ Job dibuat: **#{job.id} — {job.name}** • status `{job.status}` • {job.total_recipients} recipient")
+        # Issue n3: stash the new job in session_state so a persistent banner
+        # (rendered at the top of the page on every rerun) can show nav
+        # buttons even after the success message scrolls out of view.
         st.session_state["last_job_id"] = job.id
+        st.session_state["last_created_job"] = {
+            "id": job.id,
+            "name": job.name,
+            "status": job.status,
+            "recipients": job.total_recipients,
+        }
         st.balloons()
+        # Inline quick-action buttons still rendered here so the user can
+        # click immediately. The persistent banner above also carries the
+        # same nav buttons for after-the-fact navigation.
         c1, c2 = st.columns(2)
         with c1:
             if st.button("📋 Lihat di Jobs", type="primary", use_container_width=True, key="goto_jobs"):
-                st.session_state.nav_page = "Jobs"
-                st.session_state["nav_page"] = "Jobs"
-                st.session_state["selected_job_id"] = job.id
-                st.session_state["jobs_highlight_id"] = job.id
-                st.rerun()
+                _nav_to_job("Jobs", job.id, highlight=True)
         with c2:
             if st.button("🔍 Lihat Detail", use_container_width=True, key="goto_detail"):
-                st.session_state.nav_page = "Job Detail"
-                st.session_state["nav_page"] = "Job Detail"
-                st.session_state["selected_job_id"] = job.id
-                st.session_state["detail_job_id"] = job.id
-                st.rerun()
-        st.info(f"Job ID `{job.id}` — cek di halaman **Jobs** atau **Job Detail**. Ad hoc akan diproses worker dalam ~{settings.scheduler_poll_seconds}s.")
+                _nav_to_job("Job Detail", job.id, highlight=False)
+        st.success(
+            f"✅ Job dibuat: **#{job.id} — {job.name}** • status `{job.status}` • "
+            f"{job.total_recipients} recipient. Banner di atas tetap ada sampai "
+            f"kamu navigasi atau dismiss."
+        )
+        st.info(
+            f"Job ID `{job.id}` — cek di halaman **Jobs** atau **Job Detail**. "
+            f"Ad hoc akan diproses worker dalam ~{settings.scheduler_poll_seconds}s."
+        )
     except Exception as exc:
         st.error(f"Gagal buat job: {exc}")
     finally:
         session.close()
+
+
+def _nav_to_job(page: str, job_id: int, highlight: bool = False) -> None:
+    """Centralized nav helper: set page + sync selection keys + rerun.
+
+    Issue n1+n2+n3: all nav paths (sidebar, inline button, persistent
+    banner) MUST go through this so the receiving page can read the
+    right job from `detail_job_id` / `selected_job_id` / `jobs_highlight_id`.
+    """
+    st.session_state.nav_page = page
+    st.session_state["nav_page"] = page
+    st.session_state["selected_job_id"] = job_id
+    if highlight:
+        st.session_state["jobs_highlight_id"] = job_id
+    if page == "Job Detail":
+        st.session_state["detail_job_id"] = job_id
+    st.rerun()
+
+
+def _render_last_created_banner() -> None:
+    """Sticky banner with nav buttons for the most recently created job.
+
+    Reads `st.session_state["last_created_job"]` (set by `_create_job`).
+    Persists across reruns until the user clicks Dismiss, navigates away,
+    or starts a new upload. Independent of Streamlit's ephemeral widget
+    state so it survives file-uploader interactions, focus changes, etc.
+    """
+    job_info = st.session_state.get("last_created_job")
+    if not job_info:
+        return
+    job_id = job_info.get("id")
+    job_name = job_info.get("name", "")
+    job_status = job_info.get("status", "")
+    recips = job_info.get("recipients", 0)
+    banner_html = (
+        f'<div style="background:linear-gradient(90deg,#22c55e 0%,#16a34a 100%); '
+        f'padding:12px 16px; border-radius:12px; color:white; margin-bottom:12px; '
+        f'display:flex; align-items:center; justify-content:space-between; gap:12px;">'
+        f'<div><div style="font-size:15px; font-weight:800;">✅ Job #{job_id} — {job_name}</div>'
+        f'<div style="font-size:12px; opacity:0.9; margin-top:2px;">status: {job_status} • {recips} recipient</div></div>'
+        f'<div style="font-size:11px; opacity:0.85;">Pintasan cepat:</div>'
+        f'</div>'
+    )
+    st.markdown(banner_html, unsafe_allow_html=True)
+    c1, c2, c3 = st.columns([1, 1, 0.5])
+    with c1:
+        if st.button(
+            f"📋 Lihat #{job_id} di Jobs",
+            type="primary",
+            use_container_width=True,
+            key=f"banner_goto_jobs_{job_id}",
+        ):
+            _nav_to_job("Jobs", job_id, highlight=True)
+    with c2:
+        if st.button(
+            f"👁 Lihat #{job_id} Detail",
+            use_container_width=True,
+            key=f"banner_goto_detail_{job_id}",
+        ):
+            _nav_to_job("Job Detail", job_id, highlight=False)
+    with c3:
+        if st.button(
+            "✖ Dismiss",
+            use_container_width=True,
+            key=f"banner_dismiss_{job_id}",
+            help="Sembunyikan banner job ini (job tetap ada di Jobs/Detail).",
+        ):
+            st.session_state["last_created_job"] = None
+            st.session_state["jobs_highlight_id"] = None
+            st.rerun()

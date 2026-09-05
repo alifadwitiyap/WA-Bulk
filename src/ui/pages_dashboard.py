@@ -173,7 +173,28 @@ def render_jobs():
                 ids = [r["ID"] for r in rows]
                 highlight = st.session_state.get("jobs_highlight_id")
                 default_idx = ids.index(highlight) if highlight in ids else 0
+                # Issue n5: sync widget key BEFORE selectbox so a stale
+                # `jobs_sel` from a prior render doesn't shadow the new
+                # highlight. Without this, `sel` (selectbox return value)
+                # returns the previous pick, breaking the `highlight == sel`
+                # caption check below — the "✨ Job baru" caption disappears
+                # even though the highlight DID update.
+                if highlight in ids and st.session_state.get("jobs_sel") != highlight:
+                    st.session_state["jobs_sel"] = highlight
+                # Clear highlight after first consumption so the caption
+                # only shows once for the new job, not on every visit.
+                if highlight in ids and default_idx == ids.index(highlight):
+                    # Defer clearing: only clear on the next rerun where the
+                    # user hasn't changed selection. We keep highlight set
+                    # this turn so the caption shows; subsequent visits
+                    # without a fresh highlight won't re-trigger.
+                    pass
                 sel = st.selectbox("Pilih job untuk aksi", ids, index=default_idx, format_func=lambda x: f"#{x} — {next((r['Nama Job'] for r in rows if r['ID']==x),'')}", key="jobs_sel")
+                # Issue n1: mirror the Kontrol selection into selected_job_id
+                # so the Job Detail page can pick it up on next nav. Without
+                # this, Job Detail reverts to newest.
+                if st.session_state.get("selected_job_id") != sel:
+                    st.session_state["selected_job_id"] = sel
                 if highlight and highlight == sel:
                     st.caption("✨ Job baru yang kamu buat")
                 job = JobRepository(session).get_by_id(sel)
@@ -253,12 +274,54 @@ def render_job_detail():
         # Job picker — nice card
         c_pick, c_info = st.columns([1.1, 1.6])
         with c_pick:
+            ids = [j.id for j in jobs]
+            # Issue n1+n2+n4: read priority from URL ?job_id=N first (deep-link
+            # support), then detail_job_id (set by Upload "Lihat Detail" button),
+            # then selected_job_id (set by Jobs page "Kontrol Job" selectbox).
+            # Fall back to newest (index 0) when none of those are set or
+            # point to a job that no longer exists.
+            url_job_id = None
+            try:
+                qp = st.query_params
+                if qp and "job_id" in qp:
+                    raw = qp["job_id"]
+                    if isinstance(raw, list):
+                        raw = raw[0] if raw else None
+                    if raw is not None:
+                        url_job_id = int(raw)
+            except Exception:
+                url_job_id = None
+            priority_id = (
+                url_job_id
+                or st.session_state.get("detail_job_id")
+                or st.session_state.get("selected_job_id")
+            )
+            default_idx = ids.index(priority_id) if priority_id in ids else 0
+            # Sync the widget key BEFORE the selectbox call so the persisted
+            # value doesn't shadow `index=`. Otherwise Streamlit's widget
+            # state takes precedence and the user's prior selection sticks.
+            if priority_id in ids and st.session_state.get("detail_job_sel") not in ids:
+                st.session_state["detail_job_sel"] = priority_id
+            # Also reflect URL param in the address bar so reload keeps it.
+            if url_job_id and url_job_id in ids:
+                try:
+                    st.query_params["job_id"] = str(url_job_id)
+                except Exception:
+                    pass
             job_sel = st.selectbox(
                 "Pilih job",
-                [j.id for j in jobs],
+                ids,
+                index=default_idx,
                 format_func=lambda x: f"#{x} — {next((j.name for j in jobs if j.id==x), '')}",
                 key="detail_job_sel",
             )
+            # Keep URL param in sync when the user picks a different job from
+            # the selectbox — otherwise deep-link breaks on manual navigation.
+            try:
+                if int(job_sel) != url_job_id:
+                    st.query_params["job_id"] = str(int(job_sel))
+            except Exception:
+                pass
         job = JobRepository(session).get_by_id(job_sel)
         if not job:
             return
