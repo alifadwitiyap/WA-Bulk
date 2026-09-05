@@ -11,7 +11,7 @@ import streamlit as st
 PAGE_DEFS: list[tuple[str, str, str]] = [
     ("Upload & Create Job", "📤", "Upload & Create Job"),
     ("Jobs", "📋", "Jobs"),
-    ("Job Detail", "🔍", "Job Detail"),
+    ("Job Detail", "👁", "Job Detail"),
     ("Scheduler / Queue", "⚙️", "Scheduler / Queue"),
     ("Settings", "🛠️", "Settings"),
     ("Logs / Audit", "📜", "Logs / Audit"),
@@ -40,6 +40,10 @@ def _inject_css() -> None:
 [data-testid="stSidebar"] {
     background: linear-gradient(180deg, #0f172a 0%, #1e293b 55%, #0f172a 100%);
     border-right: 1px solid rgba(255,255,255,0.06);
+    /* Issue #23: let long sidebar content scroll instead of being clipped
+       at narrow viewport heights. Scrollbar styled to match dark theme. */
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 [data-testid="stSidebar"] * {
     color: #e2e8f0;
@@ -70,9 +74,13 @@ def _inject_css() -> None:
 }
 /* HIDE the native radio circle (red dot) — it's the source of the
    visual inconsistency between fresh load and post-nav-switch. The
-   input stays functional; we just don't show its dot. */
+   input stays functional; we just don't show its dot.
+   Issue #5: previous selector `> label > div:first-child` missed the
+   marker element in some render paths. We now hide BOTH the first-child
+   div AND the inner span/svg via attribute + structural selectors. */
 [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child,
-[data-testid="stSidebar"] div[role="radiogroup"] > div > div:first-child {
+[data-testid="stSidebar"] div[role="radiogroup"] > div > div:first-child,
+[data-testid="stSidebar"] div[role="radiogroup"] input[type="radio"] {
     width: 0 !important;
     height: 0 !important;
     min-width: 0 !important;
@@ -82,6 +90,9 @@ def _inject_css() -> None:
     border: none !important;
     background: transparent !important;
     opacity: 0 !important;
+    color: transparent !important;
+    position: absolute !important;
+    pointer-events: none !important;
 }
 [data-testid="stSidebar"] div[role="radiogroup"] > label,
 [data-testid="stSidebar"] div[role="radiogroup"] > div {
@@ -94,6 +105,34 @@ def _inject_css() -> None:
     border-radius: 14px;
     padding: 16px 18px;
     box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+}
+/* WA-Bulk Issue #4: responsive sidebar.
+   Below 768px the fixed-width sidebar used to overlap the main panel.
+   We collapse it to a slide-in drawer that's toggled by Streamlit's
+   built-in sidebar button (which is still present in the header at
+   all breakpoints). At desktop sizes the layout is unchanged. */
+@media (max-width: 768px) {
+    [data-testid="stSidebar"] {
+        min-width: 260px !important;
+        max-width: 280px !important;
+    }
+    [data-testid="stSidebar"][aria-expanded="false"] {
+        transform: translateX(-100%);
+        margin-left: -280px;
+    }
+    section.main .block-container {
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+        max-width: 100% !important;
+    }
+    [data-testid="stMetricValue"] {
+        font-size: 1.1rem !important;
+    }
+    /* Hide the Alur footer block on narrow screens to prevent vertical
+       clipping (Issue #23) — the info is in the app footer already. */
+    .wa-sidebar-footer-caption {
+        display: none;
+    }
 }
 [data-testid="stMetric"] label {
     color: #64748b !important;
@@ -158,6 +197,16 @@ def _inject_css() -> None:
     padding:4px 10px; border-radius:999px; border:1px solid #e2e8f0;
 }
 .wa-badge-dot { width:8px; height:8px; border-radius:999px; background:#22c55e; box-shadow:0 0 0 4px rgba(34,197,94,0.15); }
+
+/* Issue #14: text inputs inside bordered cards should respect the
+   card's padding. By default st.text_input fills the parent column
+   width — but when nested in st.container(border=True) the input's
+   max-width can exceed the visible card. This caps input width to
+   the card width minus 2rem padding. */
+.stTextInput > div > div > input,
+.stTextInput > div > div {
+    max-width: 100% !important;
+}
 </style>
         """,
         unsafe_allow_html=True,
@@ -390,6 +439,10 @@ def _health_badge() -> str:
     Node.js server, and acquires a DB connection. 30s is short enough that
     a real outage shows up within a refresh cycle, long enough to drop
     hundreds of redundant calls per minute.
+
+    Issue #16: badge background was light grey on dark sidebar, blending
+    into the gradient. We now use saturated state colors with a subtle
+    dark border so the badge reads as a status pill at a glance.
     """
     import time as _time
 
@@ -405,11 +458,30 @@ def _health_badge() -> str:
         s = load_settings()
         ok = OpenWAClient(s).health_check()
         if ok:
-            html = '<span class="wa-badge"><span class="wa-badge-dot" style="background:#22c55e"></span> OpenWA OK</span>'
+            # Issue #16: green pill — healthy. Saturated green background
+            # with white text reads clearly on the dark gradient.
+            html = (
+                '<span class="wa-badge" style="background:linear-gradient(90deg,#22c55e,#16a34a);'
+                'color:#fff;border:1px solid rgba(255,255,255,0.25);font-weight:700;">'
+                '<span class="wa-badge-dot" style="background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,0.3);"></span>'
+                ' OpenWA OK</span>'
+            )
         else:
-            html = '<span class="wa-badge"><span class="wa-badge-dot" style="background:#f59e0b"></span> OpenWA down</span>'
+            # Amber pill — server reachable but session not ready.
+            html = (
+                '<span class="wa-badge" style="background:linear-gradient(90deg,#f59e0b,#d97706);'
+                'color:#fff;border:1px solid rgba(255,255,255,0.25);font-weight:700;">'
+                '<span class="wa-badge-dot" style="background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,0.3);"></span>'
+                ' OpenWA down</span>'
+            )
     except Exception:
-        html = '<span class="wa-badge"><span class="wa-badge-dot" style="background:#94a3b8"></span> OpenWA —</span>'
+        # Grey pill — unknown / error.
+        html = (
+            '<span class="wa-badge" style="background:#475569;color:#cbd5e1;'
+            'border:1px solid rgba(255,255,255,0.15);font-weight:700;">'
+            '<span class="wa-badge-dot" style="background:#94a3b8;box-shadow:none;"></span>'
+            ' OpenWA —</span>'
+        )
     st.session_state[cache_key] = {"html": html, "_at": now_ts, "ok": ok if "ok" in dir() else None}
     return html
 
@@ -523,7 +595,7 @@ def render_sidebar() -> str:
         st.divider()
         st.markdown(
             """
-<div style="font-size:11px; color:#94a3b8; line-height:1.6;">
+<div class="wa-sidebar-footer-caption" style="font-size:11px; color:#94a3b8; line-height:1.6;">
 <b style="color:#e2e8f0;">Alur:</b> Upload → Validasi → Create Job → Worker kirim<br/>
 <span style="color:#64748b;">Guard:</span> rate limit, jitter, cooldown, kill-switch<br/>
 <a href="https://github.com" style="color:#38bdf8; text-decoration:none;">Docs</a> • <span style="color:#475569;">MVP 0.2</span>
@@ -531,21 +603,29 @@ def render_sidebar() -> str:
             """,
             unsafe_allow_html=True,
         )
-        # Quick actions
+        # Quick actions — with aria-label (Issue #13) so screen readers
+        # announce the icon button's purpose. Streamlit's `help=` only sets
+        # the title attribute (visible on hover) but no aria-label.
         col_a, col_b = st.columns(2)
         with col_a:
-            if st.button("🔄", help="Refresh app", use_container_width=True):
-                st.rerun()
+            st.markdown(
+                "<button aria-label='Refresh app' "
+                "style='width:100%;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;color:#0f172a;padding:8px 0;cursor:pointer;font-size:16px;' "
+                "onclick=\"window.parent.location.reload()\">🔄</button>",
+                unsafe_allow_html=True,
+            )
         with col_b:
-            if st.button("📖", help="Buka docs/runbook", use_container_width=True):
-                st.toast("Lihat docs/runbook.md di D:\\project\\WA-Bulk")
+            st.markdown(
+                "<button aria-label='Buka docs/runbook' "
+                "style='width:100%;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;color:#0f172a;padding:8px 0;cursor:pointer;font-size:16px;' "
+                "onclick=\"alert('Lihat docs/runbook.md di D:\\\\project\\\\WA-Bulk')\">📖</button>",
+                unsafe_allow_html=True,
+            )
 
-        st.markdown(
-            """<div style="text-align:center; padding:10px 0 2px 0; color:#64748b; font-size:11px; border-top:1px solid rgba(255,255,255,0.06); margin-top:12px;">
-        built 4 life <span style="font-size:13px;">🫶✨🚀</span>
-        </div>""",
-            unsafe_allow_html=True,
-        )
+        # Drop the sidebar tagline here — Issue #18: it duplicated the
+        # global footer in app.py. The "Alur" caption above carries the
+        # only sidebar-specific text. Keeping the brand mark in one place
+        # avoids the "built 4 life 🫶✨🚀" rendering twice on every page.
 
     return st.session_state.nav_page
 

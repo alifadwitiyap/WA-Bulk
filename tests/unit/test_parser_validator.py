@@ -127,3 +127,52 @@ def test_validator_scheduled_vs_adhoc(settings):
     summary = ImportValidator(settings).validate(parsed)
     assert summary.ad_hoc_count == 1
     assert summary.scheduled_count == 1
+
+
+# WA-Bulk Issue #22: same phone with different messages used to slip
+# through the dedup logic. The validator now flags this as a soft warning
+# so the user can decide to merge or drop. Rows remain valid (different
+# messages to the same number is legitimate for multi-template campaigns).
+def test_validator_phone_dedup_warning(settings):
+    parsed = parse_file(
+        "t.csv",
+        _csv_bytes(
+            [
+                {"phone_number": "081234567890", "message": "hi", "send_at": ""},
+                # Same phone, DIFFERENT message — should warn but not block.
+                {"phone_number": "081234567890", "message": "yo", "send_at": ""},
+            ]
+        ),
+    )
+    summary = ImportValidator(settings).validate(parsed)
+    assert summary.valid_count == 2  # both rows valid
+    assert summary.invalid_count == 1  # one warning issued
+    assert any("juga ada di baris" in e.reason for e in summary.errors)
+
+
+# WA-Bulk Issue #11: empty CSV should produce a friendly Indonesian
+# error, not the raw pandas exception.
+def test_parse_empty_csv_friendly():
+    try:
+        parse_file("empty.csv", b"")
+    except ValueError as exc:
+        msg = str(exc)
+        assert "kosong" in msg.lower() or "header" in msg.lower(), f"expected friendly msg, got: {msg}"
+        return
+    raise AssertionError("expected ValueError for empty CSV")
+
+
+# WA-Bulk Issue #10: a file with HTML/garbage as a single column should
+# not be parseable as a valid CSV (parser raises) or should be caught
+# by the upload page's pre-validator (missing phone_number column).
+def test_parse_html_disguised_as_csv():
+    content = b"<html><script>alert(1)</script></html>\n"
+    parsed = parse_file("evil.csv", content)
+    # pandas read_csv will treat the single line as the header
+    # → row_count=0, headers=["<html>...</html>"]. The validator
+    # downstream should catch missing required columns.
+    assert parsed.row_count == 0
+    assert len(parsed.headers) >= 1
+    summary = ImportValidator(__import__("src.config.settings", fromlist=["load_settings"]).load_settings()).validate(parsed)
+    assert summary.valid_count == 0
+    assert any("missing required column" in e.reason for e in summary.errors)

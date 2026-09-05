@@ -134,6 +134,9 @@ def render():
                     inp_token = st.text_input("API Token", value="", placeholder=_mask(cur_token), type="password", help="Lihat Tutorial di kanan → Langkah 3")
                     inp_sess = st.text_input("Session ID", value=cur_sess, placeholder="contoh: ***REDACTED-...", help="Lihat Tutorial di kanan → Langkah 4")
                     inp_secret = st.text_input("Webhook Secret (opsional, kosongkan saja jika bingung)", value="", placeholder="kosongkan = tidak pakai", type="password")
+                    # Issue #14: full-width submit so the button matches the
+                    # input fields above. Without use_container_width the
+                    # button rendered narrower than the inputs.
                     submitted = st.form_submit_button("💾 Simpan Kredensial", type="primary", use_container_width=True)
 
                 if submitted:

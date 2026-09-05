@@ -77,6 +77,12 @@ class ImportValidator:
         errors: list[ValidationError] = []
         seen_keys: set[str] = set()
         duplicate_indices: set[int] = set()
+        # WA-Bulk Issue #22: same phone with different messages used to slip
+        # through (validator only deduped phone+message+send_at). WhatsApp may
+        # treat as spam and it inflates `total_recipients` vs the unique phone
+        # set, producing the "sent > total" math violation (#3). Surface a
+        # warning per duplicate so the user can choose to merge or drop.
+        seen_phones: dict[str, int] = {}  # phone -> first row index that used it
 
         # Use provided job_uuid or generate a new one
         effective_job_uuid = job_uuid if job_uuid else str(uuid.uuid4())
@@ -115,6 +121,21 @@ class ImportValidator:
                 errors.append(ValidationError(idx, "duplicate row (same phone+message+send_at)"))
                 continue
             seen_keys.add(key)
+
+            # 5. phone-only dedup (issue #22) — same phone with different message
+            # is allowed but flagged as a soft warning so the user can see the
+            # risk before clicking Buat Job. We do NOT block — different
+            # messages to the same number are legitimate (e.g. multi-template
+            # campaigns). The warning is shown in the upload summary.
+            if phone in seen_phones:
+                errors.append(ValidationError(
+                    idx,
+                    f"phone {phone} juga ada di baris {seen_phones[phone] + 2} "
+                    f"dengan pesan berbeda — WhatsApp bisa tandai spam. "
+                    f"Pertimbangkan gabung atau hapus duplikat.",
+                ))
+            else:
+                seen_phones[phone] = idx
 
             name = row.get("name") if "name" in headers_lower else None
             external_id = row.get("external_id") if "external_id" in headers_lower else None

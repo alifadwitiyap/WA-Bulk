@@ -86,6 +86,14 @@ class JobService:
         return job
 
     def pause_job(self, job: Job) -> Job:
+        # WA-Bulk Issue #8: idempotent pause. If the job is already paused
+        # (or in a terminal state where pause is a no-op), skip the audit
+        # write so the log doesn't fill with duplicate `pause_job` rows
+        # 2 seconds apart. Return the job unchanged.
+        if job.status == JobStatus.PAUSED.value:
+            return job
+        if job.status in (JobStatus.COMPLETED.value, JobStatus.COMPLETED_WITH_ERRORS.value, JobStatus.CANCELLED.value):
+            return job
         for r in self.recipients.list_for_job(job.id):
             if r.status in (RecipientStatus.QUEUED.value, RecipientStatus.SCHEDULED.value):
                 self.recipients.update_status(r, RecipientStatus.PAUSED.value)
@@ -99,6 +107,13 @@ class JobService:
         # Kalau canceled karena mati, status harusnya error/completed_with_errors bukan cancelled — jadi error masih bisa resume, cancelled tidak.
         if job.status in (JobStatus.COMPLETED.value, JobStatus.COMPLETED_WITH_ERRORS.value, JobStatus.CANCELLED.value):
             raise ValueError(f"Job {job.status} tidak bisa di-resume lagi.")
+        # WA-Bulk Issue #8: idempotent resume. If the job is already queued
+        # and all recipients are already in active state, no-op to avoid
+        # duplicate audit rows from rapid click-spam.
+        if job.status == JobStatus.QUEUED.value:
+            recips = self.recipients.list_for_job(job.id)
+            if recips and all(r.status in (RecipientStatus.QUEUED.value, RecipientStatus.SENT.value, RecipientStatus.DELIVERED.value, RecipientStatus.READ.value) for r in recips):
+                return job
         now = utcnow()
         # Respect Working Hours on resume: recipients outside the WH window
         # stay in `scheduled` (deferred) instead of going back to `queued`.

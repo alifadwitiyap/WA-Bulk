@@ -102,7 +102,11 @@ def render_jobs():
         tz = settings.app_timezone
         rows = []
         for j in jobs:
-            pct = (j.sent_count / j.total_recipients * 100) if j.total_recipients else 0
+            # Cap displayed pct at 100 — invariant sent_count<=total_recipients
+            # can be temporarily violated by worker ordering or duplicate rows;
+            # never let the bar overflow visually.
+            denom = max(j.total_recipients, 1)
+            pct = min(j.sent_count / denom * 100, 100.0) if j.total_recipients else 0
             rows.append(
                 {
                     "ID": j.id,
@@ -111,8 +115,11 @@ def render_jobs():
                     "Total": j.total_recipients,
                     "Terkirim": j.sent_count,
                     "Gagal": j.failed_count,
-                    "Progress": f"{j.sent_count}/{j.total_recipients} ({pct:.0f}%)",
-                    "Progress%": pct / 100,
+                    # Single progress column: numeric 0-100 bound to a ProgressColumn
+                    # (no separate text "X/Y (Z%)" — the bar carries the visual,
+                    # Terkirim carries the count). Replaces the old duplicated header
+                    # bug where literal "Progress" and "Progress%" both rendered.
+                    "Progress%": pct,
                     "Dibuat": to_local(j.created_at, tz),
                 }
             )
@@ -141,13 +148,21 @@ def render_jobs():
             use_container_width=True,
             hide_index=True,
             column_config={
-                "Progress%": st.column_config.ProgressColumn("Progress", format="%.0f%%", min_value=0, max_value=1),
+                # pct is now 0..100 (not 0..1) — match min/max to actual range
+                # so the bar fills correctly. Issue #2: previously bar showed 1-2%
+                # fill despite 100% text because value was pct/100 + max_value=1
+                # (Streamlit's renderer in 1.49 clamped 0..100 values to the
+                # min_value baseline). With max_value=100, a 100% job fills fully.
+                "Progress%": st.column_config.ProgressColumn(
+                    "Progress", format="%.0f%%", min_value=0, max_value=100
+                ),
                 "Status": st.column_config.TextColumn("Status", help="Status job"),
-                "Dibuat": st.column_config.DatetimeColumn("Dibuat", format="DD MMM HH:mm"),
+                # Include year — without it cross-year sort/UX is ambiguous
+                "Dibuat": st.column_config.DatetimeColumn("Dibuat", format="DD MMM YYYY HH:mm"),
             },
-            column_order=["ID", "Nama Job", "Status", "Total", "Terkirim", "Gagal", "Progress%", "Progress", "Dibuat"],
+            column_order=["ID", "Nama Job", "Status", "Total", "Terkirim", "Gagal", "Progress%", "Dibuat"],
         )
-        st.caption(f"Menampilkan {len(df)} job • klik header untuk sort")
+        st.caption(f"Menampilkan {len(df)} job • Progress = Terkirim/Total (bar hijau = on track, oranye = blocked/paused) • klik header untuk sort")
 
         # Controls — card style
         st.markdown("### 🎮 Kontrol Job")
@@ -214,7 +229,11 @@ def render_jobs():
 
 # ── Job Detail ──────────────────────────────────────────────────────────────
 def render_job_detail():
-    render_page_header("Job Detail", "Rincian recipient per job — filter, retry, ekspor", "🔍")
+    # WA-Bulk Issue #21: the sidebar nav icon (🔍) suggested search, but
+    # the page is a detail view. Use 👁 (eye = view) in the page header
+    # for clarity. The sidebar icon stays as the source-of-truth in
+    # common.py — only the in-page header emoji changes here.
+    render_page_header("Job Detail", "Rincian recipient per job — filter, retry, ekspor", "👁")
     settings = get_settings()
     session = _session()
     try:
@@ -224,7 +243,7 @@ def render_job_detail():
         jobs = JobRepository(session).list_jobs(limit=200)
         if not jobs:
             _empty_state(
-                "🔍",
+                "👁",
                 "Belum ada job untuk dilihat",
                 "Job Detail muncul otomatis setelah ada job di sistem.",
                 "Atau buka **Upload & Create Job** untuk buat job baru.",
@@ -411,9 +430,32 @@ def render_scheduler():
 
             # Tiny bar chart
             try:
-                chart_df = pd.DataFrame([{"status": k, "count": v} for k, v in sorted_items])
-                # green-500, semantik "delivered" — bukan AI-default indigo
-                st.bar_chart(chart_df, x="status", y="count", color="#22c55e", horizontal=False)
+                # WA-Bulk Issue #6: filter out NaN/None statuses to avoid
+                # Vega-Lite "Infinite extent" warnings on the count axis.
+                # st.bar_chart wraps Vega-Lite v5; when a row has None for
+                # the count column, the aggregate domain becomes undefined.
+                chart_items = [
+                    {"status": k, "count": v}
+                    for k, v in sorted_items
+                    if v is not None and v > 0
+                ]
+                if chart_items:
+                    chart_df = pd.DataFrame(chart_items)
+                    # green-500, semantik "delivered" — bukan AI-default indigo
+                    st.bar_chart(chart_df, x="status", y="count", color="#22c55e", horizontal=False)
+                    # Issue #15: show the max value inline as a caption so
+                    # users can confirm the Y-axis tick spacing without
+                    # squinting at the chart. Vega-Lite's nice-rounding
+                    # produces e.g. tick 25 for max 26; the bar is at the
+                    # very top but not actually clipped. The caption makes
+                    # the relationship explicit.
+                    if not chart_df.empty:
+                        st.caption(
+                            f"📊 Tertinggi: **{int(chart_df['count'].max())}** "
+                            f"({chart_df.loc[chart_df['count'].idxmax(), 'status']})"
+                        )
+                else:
+                    st.caption("Belum ada recipient berkirim untuk divisualisasikan.")
             except Exception:
                 pass
 

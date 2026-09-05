@@ -72,11 +72,44 @@ def render():
         )
         return
 
+    # WA-Bulk Issue #19: highlight incomplete required fields inline so
+    # the user can see the causal link. The previous layout stacked the
+    # warnings below the form, with no visual link to the input that
+    # needed attention. We now render a red-tinted "missing" pill next
+    # to the relevant field.
+    _name_missing = not job_name.strip()
+
     content = uploaded.getvalue()
     try:
         parsed = parse_file(uploaded.name, content)
     except ValueError as exc:
-        st.error(f"Gagal memproses file: {exc}")
+        # Issue #11: friendly error mapping happens in parser; we just
+        # show the (already friendly) message and bail.
+        st.error(f"❌ Gagal memproses file: {exc}")
+        return
+
+    # WA-Bulk Issue #10: validate required columns BEFORE the success
+    # banner. The previous order showed "File terbaca ✅" first, then
+    # later revealed that no row was valid (because the columns were
+    # missing). That was misleading. Now we surface the column-missing
+    # error here as an explicit error, with the headers we DID see, so
+    # the user knows exactly what's wrong.
+    required = ("phone_number", "message")
+    headers_lower = {h.lower() for h in parsed.headers}
+    missing = [c for c in required if c not in headers_lower]
+    if missing or parsed.row_count == 0:
+        headers_hint = (
+            f"Header terdeteksi: `{', '.join(parsed.headers) if parsed.headers else '(kosong)'}`"
+            if parsed.headers
+            else "File tidak punya header baris pertama."
+        )
+        st.error(
+            f"❌ File **{uploaded.name}** tidak punya kolom wajib.\n\n"
+            f"- Kolom yang hilang: **{', '.join(missing) if missing else '(tidak ada baris data)'}**\n"
+            f"- {headers_hint}\n\n"
+            f"Kolom wajib: `phone_number`, `message`. Opsional: `send_at`, `name`, `external_id`.\n"
+            f"Unduh template di bawah sebagai acuan."
+        )
         return
 
     st.success(f"File terbaca: **{uploaded.name}** — {parsed.row_count} baris • Headers: `{', '.join(parsed.headers)}`")
@@ -90,16 +123,28 @@ def render():
     st.markdown("---")
     with st.container(border=True):
         st.markdown("#### ✅ Konfirmasi")
+        # WA-Bulk Issue #19: show inline warning for missing Nama Job
+        # directly above the relevant input column, with a red tint that
+        # makes the causal link obvious.
+        if _name_missing:
+            st.markdown(
+                "<div style='background:#fef2f2; border:1px solid #fecaca; "
+                "border-left:4px solid #dc2626; padding:8px 12px; "
+                "border-radius:8px; color:#991b1b; font-size:13px; margin-bottom:8px;'>"
+                "⚠️ <b>Nama job</b> belum diisi — isi di kolom kiri sebelum klik Buat Job."
+                "</div>",
+                unsafe_allow_html=True,
+            )
         col_c1, col_c2 = st.columns([1.2, 1])
         with col_c1:
             st.caption(f"Valid **{summary.valid_count}** • Invalid **{summary.invalid_count}** • Ad hoc **{summary.ad_hoc_count}** • Scheduled **{summary.scheduled_count}**")
             agree = st.checkbox("Saya sudah cek preview & siap buat job", value=False)
-            if not job_name.strip():
-                st.warning("Isi **Nama job** dulu di atas.")
+            if _name_missing:
+                st.caption("👆 Lihat peringatan merah di atas.")
             if summary.valid_count == 0:
                 st.error("Tidak ada baris valid — perbaiki file & upload ulang.")
         with col_c2:
-            disabled = (summary.valid_count == 0) or (not job_name.strip()) or (not agree)
+            disabled = (summary.valid_count == 0) or _name_missing or (not agree)
             if st.button("✔ Buat Job / Mulai Kirim", type="primary", disabled=disabled, use_container_width=True, help="Buat job di DB — ad hoc langsung queued, scheduled jadi draft"):
                 _create_job(job_name.strip(), summary)
             if not agree:

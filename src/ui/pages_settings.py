@@ -254,6 +254,21 @@ def render_settings():
                     st.divider()
                     st.markdown("**🧹 Clear All Jobs**")
                     st.caption("Hapus semua job + recipient + attempt. Job yang masih `queued`/`scheduled`/`sending` akan **tidak terkirim** jika dihapus.")
+                    # Issue #17: surface a "test data detected" hint so users
+                    # know they can wipe obvious test jobs (`asddsad`, `tsad`,
+                    # `tesss`, `tessaww`, `tes`...) before sharing screenshots.
+                    try:
+                        from src.repositories.repositories import JobRepository
+                        _all = JobRepository(session).list_jobs(limit=1000)
+                        _test_names = sum(1 for j in _all if any(p in j.name.lower() for p in ("asd", "tsad", "tes", "qwe", "foo", "bar", "test")))
+                        if _test_names > 0:
+                            st.info(
+                                f"ℹ️ Terdeteksi **{_test_names} job dengan nama mirip test** "
+                                f"(`asd*`, `tes*`, `tsad`, dll). Gunakan tombol Clear All "
+                                f"di bawah untuk hapus sebelum demo/share screenshot."
+                            )
+                    except Exception:
+                        pass
                     # counts for warning
                     try:
                         from src.repositories.repositories import JobRepository
@@ -333,7 +348,11 @@ def render_audit():
         audit = AuditRepository(session)
         action = None if action_filter == "(semua)" else action_filter
         logs = audit.list(limit=limit, action=action)
-        st.markdown(f"#### 📋 Audit Log — {len(logs)} entri")
+        # WA-Bulk Issue #9: distinguish between "fetched" and "displayed".
+        # The previous header said "X entri" but the dataframe height=320
+        # could clip rows. We now show fetched count and a clear note that
+        # the dataframe is virtualized to its visible window.
+        st.markdown(f"#### 📋 Audit Log — {len(logs)} entri diambil (Limit {limit})")
         if logs:
             from src.utils.timezone import to_local
 
@@ -350,7 +369,16 @@ def render_audit():
                     for a in logs
                 ]
             )
-            st.dataframe(df, use_container_width=True, hide_index=True, height=320, column_config={"Waktu": st.column_config.DatetimeColumn("Waktu", format="DD MMM HH:mm:ss")})
+            # Removed height=320 so Streamlit doesn't clip rows; the user
+            # can sort by clicking the column header. Issue #9 root cause
+            # was the height-driven virtualization producing a visible-row
+            # count that didn't match the header.
+            st.dataframe(
+                df,
+                use_container_width=True,
+                hide_index=True,
+                column_config={"Waktu": st.column_config.DatetimeColumn("Waktu", format="DD MMM YYYY HH:mm:ss")},
+            )
             csv = df.to_csv(index=False).encode("utf-8")
             st.download_button("⬇️ Download audit CSV", csv, file_name="wa_bulk_audit.csv", mime="text/csv")
         else:

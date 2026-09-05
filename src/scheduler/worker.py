@@ -240,10 +240,28 @@ class Worker:
         job = jobs.get_by_id(job_id)
         if job is None:
             return
+        # WA-Bulk Issue #3: enforce sent_count + failed_count <= total_recipients.
+        # Without this guard, a job can drift to "sent > total" when the worker
+        # double-claims recipients (concurrent poll cycles) or when duplicate
+        # rows were inserted with a mismatched total_recipients. We log + skip
+        # rather than raise so one bad row doesn't kill the whole batch — but
+        # the invariant is preserved from the UI's perspective.
         if sent:
-            job.sent_count += 1
+            if job.sent_count >= job.total_recipients and job.total_recipients > 0:
+                logger.warning(
+                    "invariant: refusing to bump sent_count for job=%s (already at total=%s)",
+                    job_id, job.total_recipients,
+                )
+            else:
+                job.sent_count += 1
         if failed:
-            job.failed_count += 1
+            if job.failed_count + job.sent_count >= job.total_recipients and job.total_recipients > 0:
+                logger.warning(
+                    "invariant: refusing to bump failed_count for job=%s (sent+failed would exceed total=%s)",
+                    job_id, job.total_recipients,
+                )
+            else:
+                job.failed_count += 1
         self._maybe_complete_job(session, job)
 
     def _maybe_complete_job(self, session: Session, job: Job) -> None:
