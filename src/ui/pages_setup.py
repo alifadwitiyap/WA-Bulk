@@ -111,6 +111,17 @@ def render():
             short = (cur_sess[:8] + "...") if cur_sess and len(cur_sess) > 8 else (cur_sess or "-")
             st.metric("Session", short, border=True)
 
+        # Live setup progress — tells user what's done BEFORE they click "Cek Koneksi"
+        _has_token = bool(cur_token and cur_token != "change_me" and len(cur_token) >= 10)
+        _has_sess = bool(cur_sess and len(cur_sess) >= 8)
+        _has_url = bool(cur_url and cur_url != "change_me")
+        _done = sum([_has_token, _has_sess, _has_url])
+        if _done == 3:
+            st.success(f"✅ Setup dasar lengkap ({_done}/3) — klik **Cek Koneksi Lengkap** di bawah untuk verifikasi OpenWA.", icon="✅")
+        elif _done > 0:
+            st.info(f"📝 Setup dasar: **{_done}/3** terisi — lengkapi sisanya lalu klik **Cek Koneksi Lengkap**.", icon="📝")
+        else:
+            st.warning("⚠️ Belum ada kredensial — isi form di bawah atau lihat tutorial di panel kanan.", icon="⚠️")
         st.divider()
         left, right = st.columns([1.25, 1])
 
@@ -172,12 +183,24 @@ def render():
                         except Exception:
                             eff2 = st.session_state.settings
                         results = _check_all(eff2)
-                    # tampilkan hasil
+                    # tampilkan hasil — rich cards with status dot + label + detail
                     all_ok = all(ok for _, ok, _ in results)
                     for label, ok, detail in results:
-                        icon = "✅" if ok else "❌"
-                        color = "#16a34a" if ok else "#ef4444"
-                        st.markdown(f"<div style='padding:8px 12px; border-left:4px solid {color}; background:#f8fafc; border-radius:8px; margin-bottom:8px;'><b>{icon} {label}</b><br/><span style='color:#475569; font-size:13px;'>{detail}</span></div>", unsafe_allow_html=True)
+                        _dot = "#22c55e" if ok else "#ef4444"
+                        _bg = "#f0fdf4" if ok else "#fef2f2"
+                        _border = "#bbf7d0" if ok else "#fecaca"
+                        _title_color = "#166534" if ok else "#991b1b"
+                        _icon = "✅" if ok else "❌"
+                        st.markdown(
+                            f"""<div style="display:flex; align-items:flex-start; gap:12px; padding:12px 14px; background:{_bg}; border:1px solid {_border}; border-left:5px solid {_dot}; border-radius:10px; margin-bottom:8px;">
+  <div style="font-size:20px; line-height:1;">{_icon}</div>
+  <div style="flex:1;">
+    <div style="font-weight:700; color:{_title_color}; font-size:14px; margin-bottom:2px;">{label}</div>
+    <div style="color:#475569; font-size:13px; line-height:1.5;">{detail}</div>
+  </div>
+</div>""",
+                            unsafe_allow_html=True,
+                        )
                     st.divider()
                     if all_ok:
                         st.success("🎉 Semua beres! Kamu sudah bisa kirim WA. Buka menu Upload & Create Job untuk mulai.")
@@ -205,7 +228,7 @@ def render():
    - Jika ada **QR Code**, scan pakai WhatsApp di HP kamu: **WhatsApp → Settings → Linked Devices → Link a Device → scan QR**.
    - Jika sudah pernah scan, kamu akan langsung lihat daftar **Sessions**.
 """)
-                with st.expander("Langkah 3 — Copy API Token (tanpa curl)", expanded=True):
+                with st.expander("Langkah 3 — Copy API Token (tanpa curl)", expanded=False):
                     st.markdown("""
 **Cara paling mudah (tanpa perintah):**
 
@@ -221,7 +244,7 @@ def render():
 
 > Tanda token benar: panjang, diawali `owa_k1_`, tidak sama dengan `change_me`.
 """)
-                with st.expander("Langkah 4 — Copy Session ID", expanded=True):
+                with st.expander("Langkah 4 — Copy Session ID", expanded=False):
                     st.markdown("""
 1. Di **http://localhost:2785** → klik menu **Sessions**
 2. Kamu akan lihat session bernama **`wa-blast-test`** (atau nama lain)

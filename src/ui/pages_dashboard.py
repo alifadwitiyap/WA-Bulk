@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from src.ui.common import ensure_db, get_settings, render_page_header, status_color
+from src.ui.common import ensure_db, get_settings, render_page_header, status_color, truncate_utf8
 
 
 def _session():
@@ -20,9 +20,25 @@ def render_jobs():
         from src.repositories.repositories import JobRepository
 
         jobs = JobRepository(session).list_jobs(limit=200)
+        def _empty_state(emoji: str, title: str, hint: str, action_hint: str = ""):
+            """Nice empty state — emoji + heading + hint + optional next-step."""
+            st.markdown(
+                f"""<div style="text-align:center; padding: 22px 18px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:14px; color:#64748b; margin: 8px 0 14px 0;">
+        <div style="font-size:36px; line-height:1; margin-bottom:8px;">{emoji}</div>
+        <div style="font-weight:700; color:#334155; font-size:15px; margin-bottom:4px;">{title}</div>
+        <div style="font-size:13px; color:#64748b;">{hint}</div>
+        {f'<div style="font-size:12px; color:#94a3b8; margin-top:8px; font-style:italic;">{action_hint}</div>' if action_hint else ''}
+        </div>""",
+                unsafe_allow_html=True,
+            )
+
         if not jobs:
-            st.info("Belum ada job. Mulai dari **📤 Upload & Create Job**.")
-            st.caption("Upload Excel/CSV dengan kolom `phone_number`, `message`, `send_at` (opsional).")
+            _empty_state(
+                "📋",
+                "Belum ada job",
+                "Mulai dari menu **📤 Upload & Create Job** di sidebar.",
+                "Upload Excel/CSV dengan kolom `phone_number`, `message`, `send_at` (opsional).",
+            )
             return
 
         # OFF Time label — checked once, used for badges + Resume-disable + tooltip.
@@ -202,7 +218,12 @@ def render_job_detail():
 
         jobs = JobRepository(session).list_jobs(limit=200)
         if not jobs:
-            st.info("Belum ada job.")
+            _empty_state(
+                "🔍",
+                "Belum ada job untuk dilihat",
+                "Job Detail muncul otomatis setelah ada job di sistem.",
+                "Atau buka **Upload & Create Job** untuk buat job baru.",
+            )
             return
 
         # Job picker — nice card
@@ -261,7 +282,7 @@ def render_job_detail():
                 {
                     "ID": r.id,
                     "Phone": r.phone_number,
-                    "Pesan": (r.normalized_message[:42] + "…") if len(r.normalized_message) > 42 else r.normalized_message,
+                    "Pesan": truncate_utf8(r.normalized_message, 42),
                     "Status": r.status,
                     "Try": r.attempt_count,
                     "Kirim Pada": __import__("src.utils.timezone", fromlist=["to_local"]).to_local(r.send_at, settings.app_timezone),
@@ -350,7 +371,7 @@ def render_job_detail():
 
 # ── Scheduler ───────────────────────────────────────────────────────────────
 def render_scheduler():
-    render_page_header("Scheduler / Queue Monitor", "Kesehatan antrian, rate guard, dan worker — live", "⚙️")
+    render_page_header("Scheduler / Queue", "Kesehatan antrian, rate guard, dan worker — live")
     session = _session()
     try:
         from src.config.settings import load_settings
@@ -361,8 +382,15 @@ def render_scheduler():
         # Queue counts — metrics cards
         counts = RecipientRepository(session).counts_all()
         if not counts:
-            st.info("Belum ada recipient — upload job dulu di **📤 Upload & Create Job**.")
-            st.caption("Queue kosong, scheduler standby menunggu job `queued`/`scheduled` yang due.")
+            st.markdown(
+                """<div style="text-align:center; padding: 22px 18px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:14px; color:#64748b; margin: 8px 0 14px 0;">
+  <div style="font-size:36px; line-height:1; margin-bottom:8px;">📭</div>
+  <div style="font-weight:700; color:#334155; font-size:15px; margin-bottom:4px;">Queue kosong</div>
+  <div style="font-size:13px; color:#64748b;">Scheduler standby menunggu job. Buat job di **📤 Upload & Create Job** untuk mulai.</div>
+  <div style="font-size:12px; color:#94a3b8; margin-top:8px; font-style:italic;">Worker poll tiap beberapa detik — job `queued`/`scheduled` akan diproses otomatis.</div>
+</div>""",
+                unsafe_allow_html=True,
+            )
         else:
             # Show top 6 most relevant statuses first
             order = ["queued", "scheduled", "sending", "sent", "delivered", "read", "failed", "paused", "unknown", "pending", "invalid", "cancelled"]
@@ -379,6 +407,7 @@ def render_scheduler():
             # Tiny bar chart
             try:
                 chart_df = pd.DataFrame([{"status": k, "count": v} for k, v in sorted_items])
+                # green-500, semantik "delivered" — bukan AI-default indigo
                 st.bar_chart(chart_df, x="status", y="count", color="#22c55e", horizontal=False)
             except Exception:
                 pass

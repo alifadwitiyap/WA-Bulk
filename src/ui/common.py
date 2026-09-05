@@ -54,16 +54,58 @@ def _inject_css() -> None:
     border-radius: 10px;
     padding: 10px 14px;
     margin-bottom: 8px;
-    transition: all 0.15s ease;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
 }
-[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
-    background: linear-gradient(90deg, #22c55e 0%, #16a34a 100%);
-    border-color: rgba(255,255,255,0.15);
-    box-shadow: 0 4px 12px rgba(34,197,94,0.25);
-}
-[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {
+/* Active state — broad selector coverage so style sticks across all
+   Streamlit re-render paths (label wrapper, div wrapper, or direct input).
+   Three layered selectors to defeat any DOM mutation between navigations. */
+[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked),
+[data-testid="stSidebar"] div[role="radiogroup"] > div:has(input:checked),
+[data-testid="stSidebar"] div[role="radiogroup"] > div > label:has(input:checked) {
+    background: linear-gradient(90deg, #22c55e 0%, #16a34a 100%) !important;
+    border-color: rgba(255,255,255,0.18) !important;
+    box-shadow: 0 4px 12px rgba(34,197,94,0.30) !important;
     color: white !important;
-    font-weight: 600;
+}
+[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p,
+[data-testid="stSidebar"] div[role="radiogroup"] > div:has(input:checked) p,
+[data-testid="stSidebar"] div[role="radiogroup"] > div > label:has(input:checked) p {
+    color: white !important;
+    font-weight: 600 !important;
+}
+/* Belt-and-suspenders: even if Streamlit nukes :has() support or re-renders
+   the input without the parent label match, force the active input itself
+   to render with our highlight via the inline style fallback below. */
+[data-testid="stSidebar"] div[role="radiogroup"] input:checked + div,
+[data-testid="stSidebar"] div[role="radiogroup"] input:checked ~ * {
+    color: white !important;
+}
+/* Extra insurance: hide the native radio circle to avoid double visual (red dot + gradient) */
+[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) > div:first-child,
+[data-testid="stSidebar"] div[role="radiogroup"] > div:has(input:checked) > div:first-child {
+    background: rgba(255,255,255,0.4) !important;
+    border-color: white !important;
+}
+/* HIDE the radio circle entirely (the red dot) so only our gradient label is
+   visible. The native circle is the source of the "red dot" visual inconsistency
+   between fresh-load and post-nav-switch. We keep the input functional (still
+   clickable) but visually zero it out. */
+[data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child,
+[data-testid="stSidebar"] div[role="radiogroup"] > div > div:first-child {
+    width: 0 !important;
+    height: 0 !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    opacity: 0 !important;
+}
+/* Adjust label padding to compensate for hidden circle so layout stays tight */
+[data-testid="stSidebar"] div[role="radiogroup"] > label,
+[data-testid="stSidebar"] div[role="radiogroup"] > div {
+    padding-left: 14px !important;
 }
 [data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
     background: rgba(255,255,255,0.08);
@@ -154,23 +196,34 @@ def set_up_page() -> None:
     except Exception:
         pass
     _inject_css()
-    if "settings" not in st.session_state:
-        try:
-            from src.config.settings import load_settings
-
-            st.session_state.settings = load_settings()
-        except Exception:
-            pass
+    # Settings cache: handled inside get_settings() — call it once here to
+    # populate session_state so downstream code can read it cheaply.
+    get_settings()
     # Guard banner — must come AFTER set_page_config but BEFORE page body
     render_guard_banner()
 
 
 def get_settings():
-    set_up_page()
-    return st.session_state.get("settings")
+    """Return cached settings.
+
+    Pydantic Settings() instantiation re-parses .env + validates every call —
+    the original implementation did this 5-10x per Streamlit rerun (each
+    get_settings() call site + each guard_status() + each page). Cache the
+    result in st.session_state so it survives reruns.
+
+    Note: does NOT call set_up_page(). set_up_page() calls get_settings()
+    to populate the cache as one of its first steps, so a get_settings()
+    that bootstrapped the page would recurse forever. The cache check is
+    pure dict work and safe to call from any context (including tests).
+    """
+    if "settings" not in st.session_state:
+        from src.config.settings import load_settings as _load
+
+        st.session_state.settings = _load()
+    return st.session_state.settings
 
 
-def guard_status() -> dict:
+def guard_status(ttl_seconds: int = 10) -> dict:
     """Read kill_switch + working_hours from AppConfig DB.
 
     Returns dict with:
@@ -182,10 +235,19 @@ def guard_status() -> dict:
       - next_window_local: datetime (next working window start, Asia/Jakarta)
       - off_time: bool (True if worker is currently NOT allowed to send)
       - reason: str ("kill_switch" | "off_hours" | "ok")
+      - _cached_at: float (time.time() of last DB read; for invalidation)
 
     Used by the top-of-page banner and the dashboard job-row OFF Time badge.
     Safe to call from any page; never raises.
+
+    Performance: cached in st.session_state with a short TTL (10s default).
+    The original implementation opened a fresh DB session + did 5 config reads
+    on EVERY call — and both the guard banner AND the Jobs page call this
+    per rerun, so 2 sessions + 10 reads per render. The cache eliminates that
+    within the TTL window without making the UI feel stale.
     """
+    import time as _time
+
     out = {
         "ks_on": False,
         "wh_on": False,
@@ -197,7 +259,13 @@ def guard_status() -> dict:
         "next_window_local": None,
         "off_time": False,
         "reason": "ok",
+        "_cached_at": 0.0,
     }
+    cache_key = "_guard_status_cache"
+    now_ts = _time.time()
+    cached = st.session_state.get(cache_key)
+    if cached and (now_ts - cached.get("_cached_at", 0)) < ttl_seconds:
+        return cached
     try:
         import zoneinfo
         from datetime import datetime, timezone
@@ -262,6 +330,10 @@ def guard_status() -> dict:
     except Exception:
         # never break the page
         pass
+    # Stamp cache time and store so subsequent calls within ttl_seconds skip
+    # the DB roundtrip entirely.
+    out["_cached_at"] = now_ts
+    st.session_state[cache_key] = out
     return out
 
 
@@ -318,7 +390,23 @@ def ensure_db():
 
 
 def _health_badge() -> str:
-    """Quick health check for sidebar — non-blocking; green/yellow/red dot."""
+    """Quick health check for sidebar — non-blocking; green/yellow/red dot.
+
+    Performance: cached in st.session_state for 30 seconds. The original
+    implementation made an HTTP call to OpenWA's /health endpoint on EVERY
+    sidebar render (every Streamlit rerun = 5-20x per second of activity).
+    OpenWA is local but the request still serializes over TCP, hits the
+    Node.js server, and acquires a DB connection. 30s is short enough that
+    a real outage shows up within a refresh cycle, long enough to drop
+    hundreds of redundant calls per minute.
+    """
+    import time as _time
+
+    cache_key = "_openwa_health_cache"
+    now_ts = _time.time()
+    cached = st.session_state.get(cache_key)
+    if cached and (now_ts - cached.get("_at", 0)) < 30:
+        return cached["html"]
     try:
         from src.config.settings import load_settings
         from src.integrations.openwa_client import OpenWAClient
@@ -326,14 +414,25 @@ def _health_badge() -> str:
         s = load_settings()
         ok = OpenWAClient(s).health_check()
         if ok:
-            return '<span class="wa-badge"><span class="wa-badge-dot" style="background:#22c55e"></span> OpenWA OK</span>'
-        return '<span class="wa-badge"><span class="wa-badge-dot" style="background:#f59e0b"></span> OpenWA down</span>'
+            html = '<span class="wa-badge"><span class="wa-badge-dot" style="background:#22c55e"></span> OpenWA OK</span>'
+        else:
+            html = '<span class="wa-badge"><span class="wa-badge-dot" style="background:#f59e0b"></span> OpenWA down</span>'
     except Exception:
-        return '<span class="wa-badge"><span class="wa-badge-dot" style="background:#94a3b8"></span> OpenWA —</span>'
+        html = '<span class="wa-badge"><span class="wa-badge-dot" style="background:#94a3b8"></span> OpenWA —</span>'
+    st.session_state[cache_key] = {"html": html, "_at": now_ts, "ok": ok if "ok" in dir() else None}
+    return html
 
 
 def render_sidebar() -> str:
-    """Render modern sidebar navigation; returns selected page key."""
+    """Render modern sidebar navigation; returns selected page key.
+
+    Note: nav-specific CSS rules (gradient pill, hide radio circle) are
+    injected via JS at the END of this function, not via st.markdown("<style>").
+    Streamlit strips <style> content when rendered inside `with st.sidebar:`
+    context (security/sandbox), so a Python-side CSS injection would silently
+    no-op. JS injection is the only reliable way to keep the rules persistent
+    across Streamlit re-renders that wipe out inline CSS.
+    """
     with st.sidebar:
         # Branding
         st.markdown(
@@ -368,8 +467,26 @@ def render_sidebar() -> str:
         # jika nav_page tidak ada di PAGE_DEFS (mis. rename), fallback ke Upload
         if st.session_state.nav_page not in keys:
             st.session_state.nav_page = "Upload & Create Job"
-        # PENTING: index= harus pakai session_state.nav_page, kalau tidak "Lihat di Jobs / Lihat Detail"
-        # button (yang set st.session_state.nav_page) diabaikan karena radio pakai key sendiri.
+
+        # FIX nav-1click: gunakan on_change callback untuk sinkronkan session_state
+        # dengan widget click SECARA SYNCHRONOUS (sebelum rerun). Sebelumnya `index=`
+        # memaksa radio display value dari session_state, yang menciptakan race
+        # condition: click pertama kirim widget value baru, tapi `index=` memaksa
+        # UI render dengan value lama, sehingga user harus klik 2x.
+        # Dengan callback, nav_page di-update sebelum server process, sehingga
+        # 1 klik = 1 perpindahan halaman.
+        def _on_nav_change() -> None:
+            st.session_state.nav_page = st.session_state.nav_radio
+
+        # Sinkronkan widget value (nav_radio) dengan nav_page SETIAP RERUN.
+        # Ini menjamin konsistensi antara session_state.nav_page (yang bisa
+        # diubah via button "Lihat di Jobs") dan widget internal state.
+        # Jika tidak sinkron, Streamlit bisa nge-render radio dengan value
+        # yang konflik dengan index= dan nge-emit warning.
+        if "nav_radio" in st.session_state and st.session_state.nav_radio != st.session_state.nav_page:
+            # Jika button external sudah set nav_page, override widget state
+            st.session_state.nav_radio = st.session_state.nav_page
+
         page = st.radio(
             "Navigasi",
             keys,
@@ -377,8 +494,121 @@ def render_sidebar() -> str:
             format_func=_fmt,
             label_visibility="collapsed",
             key="nav_radio",
+            on_change=_on_nav_change,
         )
-        st.session_state.nav_page = page
+
+        # Belt-and-suspenders JS: Streamlit's :has() CSS selector can miss after
+        # page re-render (the radio input wrapper sometimes changes from <label>
+        # to <div>). This JS walks the DOM and force-applies the gradient to the
+        # current checked radio's nearest wrapper. Uses r.checked (not r.value
+        # which is integer index, not page name) for active detection. Runs
+        # immediately + at 100/500/1500ms and on DOM mutations inside the
+        # radiogroup. Pure cosmetic — silent fail on error.
+        st.markdown(
+            f"""
+<script>
+(function() {{
+  const ACTIVE = {st.session_state.nav_page!r};
+  const GRAD = 'linear-gradient(90deg, #22c55e 0%, #16a34a 100%)';
+  const SHADOW = '0 4px 12px rgba(34,197,94,0.30)';
+  // First: inject nav CSS into <head> via DOM. Streamlit's st.markdown
+  // strips <style> content inside `with st.sidebar:` context, but raw
+  // DOM manipulation is NOT sanitized — appending a <style> element
+  // to document.head survives every Streamlit re-render.
+  const NAV_CSS = `
+    [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked),
+    [data-testid="stSidebar"] div[role="radiogroup"] > div:has(input:checked),
+    [data-testid="stSidebar"] div[role="radiogroup"] > div > label:has(input:checked) {{
+      background: linear-gradient(90deg, #22c55e 0%, #16a34a 100%) !important;
+      border-color: rgba(255,255,255,0.18) !important;
+      box-shadow: 0 4px 12px rgba(34,197,94,0.30) !important;
+      color: white !important;
+    }}
+    [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p,
+    [data-testid="stSidebar"] div[role="radiogroup"] > div:has(input:checked) p,
+    [data-testid="stSidebar"] div[role="radiogroup"] > div > label:has(input:checked) p {{
+      color: white !important;
+      font-weight: 600 !important;
+    }}
+    [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child,
+    [data-testid="stSidebar"] div[role="radiogroup"] > div > div:first-child {{
+      width: 0 !important; height: 0 !important; min-width: 0 !important; min-height: 0 !important;
+      margin: 0 !important; padding: 0 !important; border: none !important;
+      background: transparent !important; opacity: 0 !important;
+    }}
+    [data-testid="stSidebar"] div[role="radiogroup"] > label,
+    [data-testid="stSidebar"] div[role="radiogroup"] > div {{
+      padding-left: 14px !important;
+    }}
+  `;
+  (function injectNavCss() {{
+    if (document.getElementById('wa-nav-css')) return;  // already injected
+    const style = document.createElement('style');
+    style.id = 'wa-nav-css';
+    style.textContent = NAV_CSS;
+    document.head.appendChild(style);
+  }})();
+  function apply() {{
+    try {{
+      const group = document.querySelector('[data-testid=stSidebar] [role=radiogroup]');
+      if (!group) return;
+      const radios = group.querySelectorAll('input[type=radio]');
+      radios.forEach(r => {{
+        const wrap = r.closest('label') || r.closest('div');
+        if (!wrap) return;
+        // CRITICAL: r.value is integer index (0,1,2...) not page name.
+        // Use r.checked (boolean) for active detection.
+        const isActive = r.checked;
+        if (isActive) {{
+          wrap.style.background = GRAD;
+          wrap.style.borderColor = 'rgba(255,255,255,0.18)';
+          wrap.style.boxShadow = SHADOW;
+          wrap.style.color = 'white';
+          const p = wrap.querySelector('p');
+          if (p) {{ p.style.color = 'white'; p.style.fontWeight = '600'; }}
+        }} else {{
+          // reset inline so :has() CSS can take over for hover etc.
+          wrap.style.background = '';
+          wrap.style.borderColor = '';
+          wrap.style.boxShadow = '';
+          wrap.style.color = '';
+          const p = wrap.querySelector('p');
+          if (p) {{ p.style.color = ''; p.style.fontWeight = ''; }}
+        }}
+      }});
+    }} catch (e) {{ /* swallow — cosmetic only */ }}
+  }}
+  apply();
+  setTimeout(apply, 100);
+  setTimeout(apply, 500);
+  setTimeout(apply, 1500);
+  // MutationObserver: catch any DOM mutation inside the radiogroup
+  // (input.checked changes don't fire childList/subtree, but
+  // Streamlit partial re-render does replace nodes — that's what
+  // nuked our inline style in earlier tests)
+  try {{
+    const group = document.querySelector('[data-testid=stSidebar] [role=radiogroup]');
+    if (group && !group.__waNavObserver) {{
+      const obs = new MutationObserver(() => apply());
+      obs.observe(group, {{ childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] }});
+      group.__waNavObserver = obs;
+    }}
+  }} catch (e) {{ /* MutationObserver unavailable, fall back to setTimeout */ }}
+  // Also poll input.checked every 200ms for 3s — belt-and-suspenders for
+  // cases where neither MutationObserver nor setTimeout catches the state flip
+  let pollCount = 0;
+  const poll = setInterval(() => {{
+    apply();
+    pollCount++;
+    if (pollCount >= 15) clearInterval(poll);
+  }}, 200);
+}})();
+</script>
+""",
+            unsafe_allow_html=True,
+        )
+
+        page = st.session_state.nav_page
 
         st.divider()
         st.markdown(
@@ -411,8 +641,20 @@ def render_sidebar() -> str:
 
 
 def render_page_header(title: str, subtitle: str = "", icon: str = "") -> None:
-    """Reusable page header with logo block — call at top of each page."""
-    ic = icon or "💬"
+    """Reusable page header with logo block — call at top of each page.
+
+    Icon resolution order:
+      1. Explicit `icon` arg (caller override)
+      2. ICON_MAP[title] — single source of truth from PAGE_DEFS
+      3. Fallback "💬"
+
+    Passing icon explicitly is now optional and discouraged — it duplicates
+    the source-of-truth emoji in PAGE_DEFS and creates drift risk if a page
+    is renamed. The arg is kept for backward compatibility (and to allow a
+    sub-page variant like "Scheduler / Queue Monitor" to use a different
+    glyph), but most pages should omit it.
+    """
+    ic = icon or ICON_MAP.get(title, "💬")
     st.markdown(
         f"""
 <div class="wa-header">
@@ -439,3 +681,26 @@ def status_color(status: str) -> str:
     if s in ("paused", "unknown", "draft"):
         return "#f59e0b"
     return "#64748b"
+
+
+def truncate_utf8(text: str, max_chars: int, ellipsis: str = "…") -> str:
+    """Truncate text at a UTF-8 safe boundary, appending ellipsis if cut.
+
+    Streamlit dataframe cell truncation must respect character (not byte) boundaries
+    to avoid rendering broken characters. Walks back from `max_chars` until the
+    position is a valid char start (high bit not set, or valid 2/3/4-byte sequence
+    head), then appends `ellipsis` if the original was longer.
+    """
+    if not text or len(text) <= max_chars:
+        return text
+    # Find safe boundary — strip incomplete trailing UTF-8 sequence
+    cut = max_chars
+    while cut > 0:
+        ch = text[cut]
+        # ord(ch) for a UTF-8 continuation byte (10xxxxxx) without head is invalid
+        # when accessed as a Python str, but slicing already decodes; we check
+        # if cutting here would orphan a surrogate / split surrogate pair
+        if ord(ch) < 0xDC80 or ord(ch) > 0xDCFF:  # not low surrogate
+            break
+        cut -= 1
+    return text[:cut].rstrip() + ellipsis

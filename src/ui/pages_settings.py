@@ -26,20 +26,37 @@ def render_settings():
             st.caption("Kontrol operasional — **bukan** bypass proteksi WhatsApp. Delay + rate limit untuk pengiriman terkendali.")
             with st.container(border=True):
                 with st.form("guard_form"):
-                    c1, c2, c3 = st.columns(3)
-                    with c1:
+                    # Group 1: Rate Limit
+                    st.markdown("**📊 Rate Limit**")
+                    g1c1, g1c2, g1c3 = st.columns(3)
+                    with g1c1:
                         mn = st.number_input("Max / menit", min_value=1, value=settings.max_messages_per_minute, help="Sliding window 60s")
+                    with g1c2:
                         mh = st.number_input("Max / jam", min_value=1, value=settings.max_messages_per_hour, help="Sliding window 3600s")
+                    with g1c3:
                         md = st.number_input("Max / hari", min_value=1, value=settings.max_messages_per_day, help="Sliding window 86400s")
-                    with c2:
+                    st.divider()
+                    # Group 2: Delay & Batch
+                    st.markdown("**⏱️ Delay & Batch**")
+                    g2c1, g2c2, g2c3 = st.columns(3)
+                    with g2c1:
                         mind = st.number_input("Min delay (detik)", min_value=0, value=settings.min_delay_seconds, help="Jitter uniform min")
+                    with g2c2:
                         maxd = st.number_input("Max delay (detik)", min_value=0, value=settings.max_delay_seconds, help="Jitter uniform max")
+                    with g2c3:
                         batch = st.number_input("Batch size", min_value=1, value=settings.batch_size, help="Maks per poll cycle")
-                    with c3:
+                    st.divider()
+                    # Group 3: Safety
+                    st.markdown("**🛟 Safety (auto-cooldown & retry)**")
+                    g3c1, g3c2, g3c3 = st.columns(3)
+                    with g3c1:
                         cooldown_ct = st.number_input("Cooldown after N fail", min_value=1, value=settings.cooldown_after_consecutive_failures)
+                    with g3c2:
                         cooldown_s = st.number_input("Cooldown (detik)", min_value=1, value=settings.cooldown_seconds)
+                    with g3c3:
                         maxr = st.number_input("Max retries", min_value=0, value=settings.max_retries, help="Hanya untuk error retryable")
 
+                    st.divider()
                     c_s1, c_s2 = st.columns([1, 1])
                     with c_s1:
                         st.caption("Semua perubahan dicatat di audit log & efektif segera (hot-reload).")
@@ -87,9 +104,33 @@ def render_settings():
                 col_a, col_b = st.columns([1.1, 1])
                 with col_a:
                     wh_enabled = st.checkbox("Aktifkan working hours", value=settings.working_hours_enabled, help="OFF = 24 jam boleh kirim")
-                    wh_start = st.text_input("Jam mulai (HH:MM)", value=settings.working_hours_start, placeholder="08:00")
-                    wh_end = st.text_input("Jam selesai (HH:MM)", value=settings.working_hours_end, placeholder="17:00")
-                    wh_days = st.text_input("Hari aktif (comma)", value=settings.working_days, help="mon,tue,wed,thu,fri,sat,sun", placeholder="mon,tue,wed,thu,fri,sat,sun")
+                    # Parse HH:MM to time object, default to current settings
+                    from datetime import time as _time
+                    def _parse_hhmm(s: str, default: _time) -> _time:
+                        try:
+                            parts = s.strip().split(":")
+                            return _time(int(parts[0]), int(parts[1]))
+                        except Exception:
+                            return default
+                    _default_start = _parse_hhmm(settings.working_hours_start, _time(8, 0))
+                    _default_end = _parse_hhmm(settings.working_hours_end, _time(17, 0))
+                    wh_start_time = st.time_input("Jam mulai", value=_default_start, step=600, help="Waktu mulai window kirim")
+                    wh_end_time = st.time_input("Jam selesai", value=_default_end, step=600, help="Waktu akhir window kirim")
+                    # Convert back to HH:MM string for storage
+                    wh_start = wh_start_time.strftime("%H:%M")
+                    wh_end = wh_end_time.strftime("%H:%M")
+                    # Day multiselect
+                    _all_days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+                    _day_labels = {"mon": "Senin", "tue": "Selasa", "wed": "Rabu", "thu": "Kamis", "fri": "Jumat", "sat": "Sabtu", "sun": "Minggu"}
+                    _current_days = [d.strip().lower() for d in settings.working_days.split(",") if d.strip() in _all_days]
+                    wh_days_sel = st.multiselect(
+                        "Hari aktif",
+                        options=_all_days,
+                        default=_current_days or _all_days[:5],
+                        format_func=lambda d: f"{_day_labels[d]} ({d})",
+                        help="Centang hari yang boleh kirim. Default: Senin–Jumat",
+                    )
+                    wh_days = ",".join(wh_days_sel)
                 with col_b:
                     st.markdown("**Preview**")
                     # Simple preview of next working time
@@ -146,26 +187,19 @@ def render_settings():
                         st.caption(f"Preview error: {exc}")
 
                     if st.button("💾 Simpan Working Hours", type="primary", use_container_width=True):
-                        # validate HH:MM
-                        import re
-
-                        ok = True
-                        for v in [wh_start, wh_end]:
-                            if not re.match(r"^\d{2}:\d{2}$", v.strip()):
-                                st.error(f"Format jam salah: {v} — pakai HH:MM")
-                                ok = False
-                                break
-                        if ok:
+                        if not wh_days:
+                            st.error("Pilih minimal 1 hari aktif.")
+                        else:
                             cfg.set("working_hours_enabled", str(wh_enabled).lower())
-                            cfg.set("working_hours_start", wh_start.strip())
-                            cfg.set("working_hours_end", wh_end.strip())
-                            cfg.set("working_days", wh_days.strip())
+                            cfg.set("working_hours_start", wh_start)
+                            cfg.set("working_hours_end", wh_end)
+                            cfg.set("working_days", wh_days)
                             session.commit()
                             try:
                                 st.session_state.settings.working_hours_enabled = wh_enabled
-                                st.session_state.settings.working_hours_start = wh_start.strip()
-                                st.session_state.settings.working_hours_end = wh_end.strip()
-                                st.session_state.settings.working_days = wh_days.strip()
+                                st.session_state.settings.working_hours_start = wh_start
+                                st.session_state.settings.working_hours_end = wh_end
+                                st.session_state.settings.working_days = wh_days
                             except Exception:
                                 pass
                             st.success("✅ Working hours tersimpan.")
