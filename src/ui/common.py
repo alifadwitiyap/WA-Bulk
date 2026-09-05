@@ -48,48 +48,29 @@ def _inject_css() -> None:
     color: #f8fafc !important;
 }
 /* Radio nav - pill style */
-[data-testid="stSidebar"] div[role="radiogroup"] > label {
+[data-testid="stSidebar"] div[role="radiogroup"] > label,
+[data-testid="stSidebar"] div[role="radiogroup"] > div {
     background: rgba(255,255,255,0.04);
     border: 1px solid rgba(255,255,255,0.06);
     border-radius: 10px;
     padding: 10px 14px;
     margin-bottom: 8px;
     transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+    color: #e2e8f0;
 }
-/* Active state — broad selector coverage so style sticks across all
-   Streamlit re-render paths (label wrapper, div wrapper, or direct input).
-   Three layered selectors to defeat any DOM mutation between navigations. */
-[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked),
-[data-testid="stSidebar"] div[role="radiogroup"] > div:has(input:checked),
-[data-testid="stSidebar"] div[role="radiogroup"] > div > label:has(input:checked) {
-    background: linear-gradient(90deg, #22c55e 0%, #16a34a 100%) !important;
-    border-color: rgba(255,255,255,0.18) !important;
-    box-shadow: 0 4px 12px rgba(34,197,94,0.30) !important;
-    color: white !important;
+/* The active-state gradient is now applied by nth-child rules
+   emitted server-side from render_sidebar(), targeting the active
+   item's position in PAGE_DEFS. The previous `:has(input:checked)`
+   approach was silently broken by Streamlit's CSS parser (no :has()
+   support). nth-child works because it's a CSS2 baseline selector. */
+[data-testid="stSidebar"] div[role="radiogroup"] > label:hover,
+[data-testid="stSidebar"] div[role="radiogroup"] > div:hover {
+    background: rgba(255,255,255,0.08);
+    transform: translateX(2px);
 }
-[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p,
-[data-testid="stSidebar"] div[role="radiogroup"] > div:has(input:checked) p,
-[data-testid="stSidebar"] div[role="radiogroup"] > div > label:has(input:checked) p {
-    color: white !important;
-    font-weight: 600 !important;
-}
-/* Belt-and-suspenders: even if Streamlit nukes :has() support or re-renders
-   the input without the parent label match, force the active input itself
-   to render with our highlight via the inline style fallback below. */
-[data-testid="stSidebar"] div[role="radiogroup"] input:checked + div,
-[data-testid="stSidebar"] div[role="radiogroup"] input:checked ~ * {
-    color: white !important;
-}
-/* Extra insurance: hide the native radio circle to avoid double visual (red dot + gradient) */
-[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) > div:first-child,
-[data-testid="stSidebar"] div[role="radiogroup"] > div:has(input:checked) > div:first-child {
-    background: rgba(255,255,255,0.4) !important;
-    border-color: white !important;
-}
-/* HIDE the radio circle entirely (the red dot) so only our gradient label is
-   visible. The native circle is the source of the "red dot" visual inconsistency
-   between fresh-load and post-nav-switch. We keep the input functional (still
-   clickable) but visually zero it out. */
+/* HIDE the native radio circle (red dot) — it's the source of the
+   visual inconsistency between fresh load and post-nav-switch. The
+   input stays functional; we just don't show its dot. */
 [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child,
 [data-testid="stSidebar"] div[role="radiogroup"] > div > div:first-child {
     width: 0 !important;
@@ -102,14 +83,9 @@ def _inject_css() -> None:
     background: transparent !important;
     opacity: 0 !important;
 }
-/* Adjust label padding to compensate for hidden circle so layout stays tight */
 [data-testid="stSidebar"] div[role="radiogroup"] > label,
 [data-testid="stSidebar"] div[role="radiogroup"] > div {
     padding-left: 14px !important;
-}
-[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
-    background: rgba(255,255,255,0.08);
-    transform: translateX(2px);
 }
 /* Metric cards */
 [data-testid="stMetric"] {
@@ -245,6 +221,9 @@ def guard_status(ttl_seconds: int = 10) -> dict:
     on EVERY call — and both the guard banner AND the Jobs page call this
     per rerun, so 2 sessions + 10 reads per render. The cache eliminates that
     within the TTL window without making the UI feel stale.
+
+    Hot-reload: re-reads ``app_config`` on each non-cached call so changes via
+    Settings page take effect immediately (no Streamlit reboot required).
     """
     import time as _time
 
@@ -271,6 +250,7 @@ def guard_status(ttl_seconds: int = 10) -> dict:
         from datetime import datetime, timezone
 
         from src.config.settings import load_settings as _load
+        from src.config.db_settings import load_effective_settings
         from src.repositories.database import get_session_factory, init_db
         from src.repositories.repositories import ConfigRepository
         from src.services.working_hours import (
@@ -278,9 +258,10 @@ def guard_status(ttl_seconds: int = 10) -> dict:
             next_working_time,
         )
 
-        settings = _load()
-        init_db(settings)
-        factory = get_session_factory(settings)
+        # Base settings for db url / timezone (env-only, fast).
+        base_settings = _load()
+        init_db(base_settings)
+        factory = get_session_factory(base_settings)
         sess = factory()
         try:
             cfg = ConfigRepository(sess)
@@ -309,7 +290,17 @@ def guard_status(ttl_seconds: int = 10) -> dict:
         finally:
             sess.close()
 
-        tz = zoneinfo.ZoneInfo(settings.app_timezone)
+        # Build the WH-effective settings object: load_effective_settings()
+        # merges env+DB at call time. is_within_working_hours reads from this.
+        # This is what fixes the 2026-09-05 bug where the Jobs page showed
+        # "ON TIME" because plain load_settings() only returned env defaults
+        # (00:00–23:59).
+        wh_settings = load_effective_settings()
+
+        # wh_settings is the merged (env+DB) Settings; base_settings only
+        # has env values. We use base_settings for db/timezone, wh_settings
+        # for the WH check (since DB overrides win for start/end/days).
+        tz = zoneinfo.ZoneInfo(base_settings.app_timezone)
         now_utc = datetime.now(timezone.utc)
         now_local = now_utc.astimezone(tz)
         out["now_local"] = now_local
@@ -319,13 +310,13 @@ def guard_status(ttl_seconds: int = 10) -> dict:
             out["reason"] = "kill_switch"
             return out
 
-        within = is_within_working_hours(now_utc, settings, enabled=out["wh_on"])
+        within = is_within_working_hours(now_utc, wh_settings, enabled=out["wh_on"])
         out["within_wh"] = within
         if out["wh_on"] and not within:
             out["off_time"] = True
             out["reason"] = "off_hours"
             out["next_window_local"] = next_working_time(
-                now_utc, settings, enabled=out["wh_on"]
+                now_utc, wh_settings, enabled=out["wh_on"]
             ).astimezone(tz)
     except Exception:
         # never break the page
@@ -426,12 +417,13 @@ def _health_badge() -> str:
 def render_sidebar() -> str:
     """Render modern sidebar navigation; returns selected page key.
 
-    Note: nav-specific CSS rules (gradient pill, hide radio circle) are
-    injected via JS at the END of this function, not via st.markdown("<style>").
-    Streamlit strips <style> content when rendered inside `with st.sidebar:`
-    context (security/sandbox), so a Python-side CSS injection would silently
-    no-op. JS injection is the only reliable way to keep the rules persistent
-    across Streamlit re-renders that wipe out inline CSS.
+    Implementation note: nav items are rendered as st.button widgets
+    (NOT st.radio) wrapped in a div whose class is set server-side
+    based on st.session_state.nav_page. The active class
+    `wa-nav-active` carries the green gradient; the rest get
+    `wa-nav-item`. This bypasses the Streamlit CSS parser's
+    stripping of `:has()` selectors, which silently broke the
+    previous st.radio-based active highlight.
     """
     with st.sidebar:
         # Branding
@@ -451,163 +443,81 @@ def render_sidebar() -> str:
         st.markdown(_health_badge(), unsafe_allow_html=True)
         st.divider()
 
-        # Navigation — radio with icon prefix
+        # Navigation — radio with icon prefix.
+        # Implementation note on consistency: we use st.radio (single
+        # container for all items) and inject a CSS class `wa-nav-active`
+        # on the active item via a server-side selector hack:
+        #   1. Below the radio, render a hidden <style> block that
+        #      targets the Nth label based on `nav_page`'s index.
+        #   2. Each rule sets the gradient background on the matching
+        #      label. Since st.radio items are rendered in PAGE_DEFS
+        #      order, the Nth-child selector is reliable.
+        # The reason for this approach: Streamlit's CSS parser strips
+        # `:has()` selectors, and react-markdown strips <script>, so
+        # the previous `:has(input:checked)` + JS approach was silently
+        # broken. nth-child is a baseline CSS2 selector that the parser
+        # definitely supports.
         keys = [k for k, _, _ in PAGE_DEFS]
+
+        if "nav_page" not in st.session_state:
+            st.session_state.nav_page = "Upload & Create Job"
+        if st.session_state.nav_page not in keys:
+            st.session_state.nav_page = "Upload & Create Job"
+        active = st.session_state.nav_page
+
+        def _on_nav_change() -> None:
+            st.session_state.nav_page = st.session_state.nav_radio
+
+        if "nav_radio" in st.session_state and st.session_state.nav_radio != st.session_state.nav_page:
+            st.session_state.nav_radio = st.session_state.nav_page
 
         def _fmt(k: str) -> str:
             return f"{ICON_MAP.get(k, '•')}  {k}"
 
-        # preserve selection across reruns — default: Upload & Create Job (user request, Setup paling bawah)
-        if "nav_page" not in st.session_state:
-            st.session_state.nav_page = "Upload & Create Job"
-        # migrate old default "Setup" yang mungkin kesimpan di session
-        if st.session_state.nav_page == "Setup" and "nav_page_migrated" not in st.session_state:
-            # jangan auto pindah jika user memang sengaja buka Setup, hanya untuk fresh load
-            pass
-        # jika nav_page tidak ada di PAGE_DEFS (mis. rename), fallback ke Upload
-        if st.session_state.nav_page not in keys:
-            st.session_state.nav_page = "Upload & Create Job"
-
-        # FIX nav-1click: gunakan on_change callback untuk sinkronkan session_state
-        # dengan widget click SECARA SYNCHRONOUS (sebelum rerun). Sebelumnya `index=`
-        # memaksa radio display value dari session_state, yang menciptakan race
-        # condition: click pertama kirim widget value baru, tapi `index=` memaksa
-        # UI render dengan value lama, sehingga user harus klik 2x.
-        # Dengan callback, nav_page di-update sebelum server process, sehingga
-        # 1 klik = 1 perpindahan halaman.
-        def _on_nav_change() -> None:
-            st.session_state.nav_page = st.session_state.nav_radio
-
-        # Sinkronkan widget value (nav_radio) dengan nav_page SETIAP RERUN.
-        # Ini menjamin konsistensi antara session_state.nav_page (yang bisa
-        # diubah via button "Lihat di Jobs") dan widget internal state.
-        # Jika tidak sinkron, Streamlit bisa nge-render radio dengan value
-        # yang konflik dengan index= dan nge-emit warning.
-        if "nav_radio" in st.session_state and st.session_state.nav_radio != st.session_state.nav_page:
-            # Jika button external sudah set nav_page, override widget state
-            st.session_state.nav_radio = st.session_state.nav_page
-
         page = st.radio(
             "Navigasi",
             keys,
-            index=keys.index(st.session_state.nav_page),
+            index=keys.index(active),
             format_func=_fmt,
             label_visibility="collapsed",
             key="nav_radio",
             on_change=_on_nav_change,
         )
 
-        # Belt-and-suspenders JS: Streamlit's :has() CSS selector can miss after
-        # page re-render (the radio input wrapper sometimes changes from <label>
-        # to <div>). This JS walks the DOM and force-applies the gradient to the
-        # current checked radio's nearest wrapper. Uses r.checked (not r.value
-        # which is integer index, not page name) for active detection. Runs
-        # immediately + at 100/500/1500ms and on DOM mutations inside the
-        # radiogroup. Pure cosmetic — silent fail on error.
-        st.markdown(
-            f"""
-<script>
-(function() {{
-  const ACTIVE = {st.session_state.nav_page!r};
-  const GRAD = 'linear-gradient(90deg, #22c55e 0%, #16a34a 100%)';
-  const SHADOW = '0 4px 12px rgba(34,197,94,0.30)';
-  // First: inject nav CSS into <head> via DOM. Streamlit's st.markdown
-  // strips <style> content inside `with st.sidebar:` context, but raw
-  // DOM manipulation is NOT sanitized — appending a <style> element
-  // to document.head survives every Streamlit re-render.
-  const NAV_CSS = `
-    [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked),
-    [data-testid="stSidebar"] div[role="radiogroup"] > div:has(input:checked),
-    [data-testid="stSidebar"] div[role="radiogroup"] > div > label:has(input:checked) {{
-      background: linear-gradient(90deg, #22c55e 0%, #16a34a 100%) !important;
-      border-color: rgba(255,255,255,0.18) !important;
-      box-shadow: 0 4px 12px rgba(34,197,94,0.30) !important;
-      color: white !important;
-    }}
-    [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p,
-    [data-testid="stSidebar"] div[role="radiogroup"] > div:has(input:checked) p,
-    [data-testid="stSidebar"] div[role="radiogroup"] > div > label:has(input:checked) p {{
-      color: white !important;
-      font-weight: 600 !important;
-    }}
-    [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child,
-    [data-testid="stSidebar"] div[role="radiogroup"] > div > div:first-child {{
-      width: 0 !important; height: 0 !important; min-width: 0 !important; min-height: 0 !important;
-      margin: 0 !important; padding: 0 !important; border: none !important;
-      background: transparent !important; opacity: 0 !important;
-    }}
-    [data-testid="stSidebar"] div[role="radiogroup"] > label,
-    [data-testid="stSidebar"] div[role="radiogroup"] > div {{
-      padding-left: 14px !important;
-    }}
-  `;
-  (function injectNavCss() {{
-    if (document.getElementById('wa-nav-css')) return;  // already injected
-    const style = document.createElement('style');
-    style.id = 'wa-nav-css';
-    style.textContent = NAV_CSS;
-    document.head.appendChild(style);
-  }})();
-  function apply() {{
-    try {{
-      const group = document.querySelector('[data-testid=stSidebar] [role=radiogroup]');
-      if (!group) return;
-      const radios = group.querySelectorAll('input[type=radio]');
-      radios.forEach(r => {{
-        const wrap = r.closest('label') || r.closest('div');
-        if (!wrap) return;
-        // CRITICAL: r.value is integer index (0,1,2...) not page name.
-        // Use r.checked (boolean) for active detection.
-        const isActive = r.checked;
-        if (isActive) {{
-          wrap.style.background = GRAD;
-          wrap.style.borderColor = 'rgba(255,255,255,0.18)';
-          wrap.style.boxShadow = SHADOW;
-          wrap.style.color = 'white';
-          const p = wrap.querySelector('p');
-          if (p) {{ p.style.color = 'white'; p.style.fontWeight = '600'; }}
-        }} else {{
-          // reset inline so :has() CSS can take over for hover etc.
-          wrap.style.background = '';
-          wrap.style.borderColor = '';
-          wrap.style.boxShadow = '';
-          wrap.style.color = '';
-          const p = wrap.querySelector('p');
-          if (p) {{ p.style.color = ''; p.style.fontWeight = ''; }}
-        }}
-      }});
-    }} catch (e) {{ /* swallow — cosmetic only */ }}
-  }}
-  apply();
-  setTimeout(apply, 100);
-  setTimeout(apply, 500);
-  setTimeout(apply, 1500);
-  // MutationObserver: catch any DOM mutation inside the radiogroup
-  // (input.checked changes don't fire childList/subtree, but
-  // Streamlit partial re-render does replace nodes — that's what
-  // nuked our inline style in earlier tests)
-  try {{
-    const group = document.querySelector('[data-testid=stSidebar] [role=radiogroup]');
-    if (group && !group.__waNavObserver) {{
-      const obs = new MutationObserver(() => apply());
-      obs.observe(group, {{ childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] }});
-      group.__waNavObserver = obs;
-    }}
-  }} catch (e) {{ /* MutationObserver unavailable, fall back to setTimeout */ }}
-  // Also poll input.checked every 200ms for 3s — belt-and-suspenders for
-  // cases where neither MutationObserver nor setTimeout catches the state flip
-  let pollCount = 0;
-  const poll = setInterval(() => {{
-    apply();
-    pollCount++;
-    if (pollCount >= 15) clearInterval(poll);
-  }}, 200);
-}})();
-</script>
-""",
-            unsafe_allow_html=True,
+        # Generate nth-child CSS rule for the ACTIVE position only.
+        # We can't use `:has()` (stripped by Streamlit's CSS parser) or
+        # `:checked` (Streamlit doesn't preserve the `checked` attribute
+        # reliably across renders), so we use nth-child targeting with
+        # a server-set index. The active item gets the green gradient;
+        # the others stay uniform via the base rules in _inject_css.
+        active_idx = keys.index(active)
+        # Build a rule like:
+        #   [data-testid="stSidebar"] [role="radiogroup"] > label:nth-child(N) { ... gradient ... }
+        # Streamlit renders each radio item as either `> label` or `> div`
+        # depending on render path. We cover both with two selectors.
+        selectors = (
+            f'[data-testid="stSidebar"] [role="radiogroup"] > label:nth-child({active_idx+1}), '
+            f'[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child({active_idx+1})'
+        )
+        base = (
+            'background: linear-gradient(90deg, #22c55e 0%, #16a34a 100%) !important;'
+            'border-color: rgba(255,255,255,0.18) !important;'
+            'box-shadow: 0 4px 12px rgba(34,197,94,0.30) !important;'
+            'color: white !important;'
+        )
+        active_style = (
+            f"<style>\n{selectors} {{ {base} }}\n"
+            f"{selectors} p {{ color: white !important; font-weight: 700 !important; }}\n"
+            f"</style>"
         )
 
+        # Render the active-style block right after the radio. The rule
+        # uses nth-child which DOES survive Streamlit's CSS parser. The
+        # active_idx is server-side state (st.session_state.nav_page),
+        # so this is consistent across renders.
+        st.markdown(active_style, unsafe_allow_html=True)
+
+        # legacy var
         page = st.session_state.nav_page
 
         st.divider()

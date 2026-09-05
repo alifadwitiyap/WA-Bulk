@@ -6,6 +6,7 @@ transitions. Uses repositories — never touches the DB directly.
 from __future__ import annotations
 
 import uuid
+from datetime import timezone
 
 from sqlalchemy.orm import Session
 
@@ -122,14 +123,23 @@ class JobService:
         )
         for r in self.recipients.list_for_job(job.id):
             if r.status == RecipientStatus.PAUSED.value:
-                if not within and (r.send_at is None or r.send_at <= now):
+                # Normalize send_at to UTC tz-aware. The DB column may store
+                # naive datetimes (legacy rows, older SQLAlchemy versions), and
+                # ``now`` from utcnow() is always tz-aware — comparing them
+                # raises TypeError, which silently rolls back the whole resume
+                # transaction and leaves the job stuck in 'paused'.
+                # Treat naive values as UTC (matches the column semantics).
+                send_at = r.send_at
+                if send_at is not None and send_at.tzinfo is None:
+                    send_at = send_at.replace(tzinfo=timezone.utc)
+                if not within and (send_at is None or send_at <= now):
                     # Outside WH + no future send_at → defer to next window.
                     r.send_at = next_working_time(now, self.settings, enabled=wh_enabled)
                     self.recipients.update_status(r, RecipientStatus.SCHEDULED.value)
                 else:
                     new_status = (
                         RecipientStatus.QUEUED.value
-                        if r.send_at is None or r.send_at <= now
+                        if send_at is None or send_at <= now
                         else RecipientStatus.SCHEDULED.value
                     )
                     self.recipients.update_status(r, new_status)

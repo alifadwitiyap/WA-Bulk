@@ -24,6 +24,7 @@ from src.domain.models import (
 from src.integrations.openwa_client import OpenWAClient, SendResult
 from src.repositories.repositories import (
     AttemptRepository,
+    ConfigRepository,
     JobRepository,
     RecipientRepository,
 )
@@ -31,6 +32,48 @@ from src.services.guard import BatteryCounter, SendingGuard
 from src.services.working_hours import is_within_working_hours, next_working_time
 
 logger = logging.getLogger(__name__)
+
+
+def _attach_wh_reloader(settings: Settings, session_factory) -> Settings:
+    """Attach a ``_reload_wh_from_db`` method to ``settings`` so the working
+    hours helpers can pick up the latest AppConfig rows on every guard check.
+
+    Why: ``eff_settings`` is a frozen snapshot of AppConfig captured at worker
+    boot via ``load_effective_settings``. If the user edits the window via the
+    Settings page after the worker boots, the snapshot stays stale and
+    ``is_within_working_hours`` keeps evaluating against the old window. By
+    exposing a per-call DB read through this attribute, the worker always
+    evaluates against fresh data without rebuilding the Settings object.
+    """
+    def _reload_wh() -> tuple[str, str, list[str]]:
+        if session_factory is None:
+            return (
+                settings.working_hours_start,
+                settings.working_hours_end,
+                list(settings.working_days_list),
+            )
+        session = session_factory()
+        try:
+            cfg = ConfigRepository(session)
+            start_row = cfg.get("working_hours_start")
+            end_row = cfg.get("working_hours_end")
+            days_row = cfg.get("working_days")
+            start = start_row.config_value.strip() if start_row and start_row.config_value else settings.working_hours_start
+            end = end_row.config_value.strip() if end_row and end_row.config_value else settings.working_hours_end
+            if days_row and days_row.config_value:
+                days = [d.strip().lower() for d in days_row.config_value.split(",") if d.strip()]
+            else:
+                days = list(settings.working_days_list)
+            return start, end, days
+        finally:
+            session.close()
+
+    try:
+        setattr(settings, "_reload_wh_from_db", _reload_wh)
+    except Exception:
+        # Frozen models / slots — fall back to snapshot values.
+        logger.debug("could not attach _reload_wh_from_db to settings; using snapshot")
+    return settings
 
 
 @dataclass
@@ -50,8 +93,9 @@ class Worker:
         client: OpenWAClient,
         guard: SendingGuard,
         battery: BatteryCounter,
+        session_factory=None,
     ):
-        self.settings = settings
+        self.settings = _attach_wh_reloader(settings, session_factory)
         self.client = client
         self.guard = guard
         self.battery = battery
@@ -71,16 +115,32 @@ class Worker:
         (from DB if available, fallback to Settings). Single source of truth
         so all guard decisions are consistent.
         """
-        if self._kill_switch or self.guard.kill_switch_enabled:
+        kill_db = self.guard.kill_switch_enabled
+        if self._kill_switch or kill_db:
+            logger.info(
+                "guard: BLOCKED (kill_switch self=%s db=%s)",
+                self._kill_switch, kill_db,
+            )
             return True
         # Working hours — hot-reload from DB (AppConfig) so Settings page edits
         # take effect without restart. Pass `enabled=wh_enabled` to the time-window
         # check so the DB flag (not the env-backed Settings) is the source of truth.
         wh_enabled = self.guard.working_hours_enabled
-        if wh_enabled and not is_within_working_hours(
-            utcnow(), self.settings, enabled=wh_enabled
-        ):
-            return True
+        if wh_enabled:
+            within = is_within_working_hours(
+                utcnow(), self.settings, enabled=wh_enabled
+            )
+            if not within:
+                logger.info(
+                    "guard: BLOCKED (working_hours outside window; wh_enabled=%s)",
+                    wh_enabled,
+                )
+                return True
+        # Allowed — log at DEBUG so a passing check is also traceable in ops logs.
+        logger.debug(
+            "guard: OK (kill_switch=%s, wh_enabled=%s)",
+            self._kill_switch or kill_db, wh_enabled,
+        )
         return False
 
     def _process_one(self, session: Session, recipient: RecipientMessage) -> None:
@@ -218,6 +278,10 @@ class Worker:
             if wh_enabled and not is_within_working_hours(
                 utcnow(), self.settings, enabled=wh_enabled
             ):
+                logger.info(
+                    "guard: run_once break (working_hours outside window; wh_enabled=%s, due=%d)",
+                    wh_enabled, len(due),
+                )
                 break
             self._process_one(session, recipient)
             sent_count += 1
@@ -281,8 +345,8 @@ class Scheduler:
 class RecoveryService:
     """Restart recovery (E6.T3): requeue due items, reconcile stuck 'sending'."""
 
-    def __init__(self, settings: Settings, client: OpenWAClient):
-        self.settings = settings
+    def __init__(self, settings: Settings, client: OpenWAClient, session_factory=None):
+        self.settings = _attach_wh_reloader(settings, session_factory)
         self.client = client
 
     def run(self, session: Session) -> RecoverySummary:

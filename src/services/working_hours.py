@@ -11,6 +11,34 @@ from datetime import datetime, time, timezone
 from src.config.settings import Settings
 
 
+def _resolve_wh_params(settings: Settings) -> tuple[str, str, list[str]]:
+    """Return (start, end, days) using DB overrides if present on the settings.
+
+    Why: the worker boots with an ``eff_settings`` snapshot of AppConfig. If the
+    Settings page edits start/end/days after the worker boots, the snapshot is
+    stale and the guard would keep using the old window. ``Settings`` carries
+    the DB-merged values from ``load_effective_settings`` AT BOOT only, so the
+    worker must re-apply the latest overrides before each guard decision.
+
+    Implementation: we re-read the rows directly via a private helper on
+    ``settings`` if it exists; otherwise we trust the snapshot. This keeps the
+    function pure (no module-level state) and lets callers control the override
+    path.
+    """
+    reload = getattr(settings, "_reload_wh_from_db", None)
+    if callable(reload):
+        try:
+            start, end, days = reload()
+            return start, end, days
+        except Exception:
+            pass
+    return (
+        settings.working_hours_start,
+        settings.working_hours_end,
+        list(settings.working_days_list),
+    )
+
+
 def is_within_working_hours(
     dt: datetime, settings: Settings, *, enabled: bool | None = None
 ) -> bool:
@@ -34,12 +62,14 @@ def is_within_working_hours(
     tz = zoneinfo.ZoneInfo(settings.app_timezone)
     local = dt.astimezone(tz)
 
+    start_str, end_str, days_list = _resolve_wh_params(settings)
+
     day_abbr = local.strftime("%a").lower()  # 'mon', 'tue', ...
-    if day_abbr not in settings.working_days_list:
+    if day_abbr not in days_list:
         return False
 
-    start = _parse_time(settings.working_hours_start)
-    end = _parse_time(settings.working_hours_end)
+    start = _parse_time(start_str)
+    end = _parse_time(end_str)
     current = local.time()
 
     if start <= end:
@@ -64,12 +94,13 @@ def next_working_time(
 
     tz = zoneinfo.ZoneInfo(settings.app_timezone)
     local = dt.astimezone(tz)
-    start = _parse_time(settings.working_hours_start)
+    start_str, _end_str, _days_list = _resolve_wh_params(settings)
+    start = _parse_time(start_str)
 
     candidate = local
     for _ in range(8):  # look ahead up to a week
         day_abbr = candidate.strftime("%a").lower()
-        if day_abbr in settings.working_days_list and is_within_working_hours(
+        if day_abbr in _days_list and is_within_working_hours(
             candidate, settings, enabled=enabled
         ):
             return candidate.astimezone(timezone.utc)

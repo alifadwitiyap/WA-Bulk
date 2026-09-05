@@ -40,13 +40,13 @@ def main() -> None:
     battery = BatteryCounter(
         eff_settings.cooldown_after_consecutive_failures, eff_settings.cooldown_seconds
     )
-    worker = Worker(eff_settings, client, guard, battery)
+    worker = Worker(eff_settings, client, guard, battery, session_factory=session_factory)
     scheduler = Scheduler(eff_settings, session_factory, worker)
 
     # Recovery on startup (Section 11).
     session = session_factory()
     try:
-        RecoveryService(eff_settings, client).run(session)
+        RecoveryService(eff_settings, client, session_factory=session_factory).run(session)
     finally:
         session.close()
 

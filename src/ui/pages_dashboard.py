@@ -11,6 +11,23 @@ def _session():
     return ensure_db()()
 
 
+def _empty_state(emoji: str, title: str, hint: str, action_hint: str = ""):
+    """Nice empty state — emoji + heading + hint + optional next-step.
+
+    Shared by render_jobs() and render_job_detail(). Scheduler keeps its own
+    inline markup (different copy + worker-poll explainer).
+    """
+    st.markdown(
+        f"""<div style="text-align:center; padding: 22px 18px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:14px; color:#64748b; margin: 8px 0 14px 0;">
+<div style="font-size:36px; line-height:1; margin-bottom:8px;">{emoji}</div>
+<div style="font-weight:700; color:#334155; font-size:15px; margin-bottom:4px;">{title}</div>
+<div style="font-size:13px; color:#64748b;">{hint}</div>
+{f'<div style="font-size:12px; color:#94a3b8; margin-top:8px; font-style:italic;">{action_hint}</div>' if action_hint else ''}
+</div>""",
+        unsafe_allow_html=True,
+    )
+
+
 # ── Jobs ────────────────────────────────────────────────────────────────────
 def render_jobs():
     render_page_header("Jobs", "Daftar & kontrol semua job bulk — pause / resume / cancel", "📋")
@@ -20,18 +37,6 @@ def render_jobs():
         from src.repositories.repositories import JobRepository
 
         jobs = JobRepository(session).list_jobs(limit=200)
-        def _empty_state(emoji: str, title: str, hint: str, action_hint: str = ""):
-            """Nice empty state — emoji + heading + hint + optional next-step."""
-            st.markdown(
-                f"""<div style="text-align:center; padding: 22px 18px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:14px; color:#64748b; margin: 8px 0 14px 0;">
-        <div style="font-size:36px; line-height:1; margin-bottom:8px;">{emoji}</div>
-        <div style="font-weight:700; color:#334155; font-size:15px; margin-bottom:4px;">{title}</div>
-        <div style="font-size:13px; color:#64748b;">{hint}</div>
-        {f'<div style="font-size:12px; color:#94a3b8; margin-top:8px; font-style:italic;">{action_hint}</div>' if action_hint else ''}
-        </div>""",
-                unsafe_allow_html=True,
-            )
-
         if not jobs:
             _empty_state(
                 "📋",
