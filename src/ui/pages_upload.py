@@ -5,7 +5,7 @@ import streamlit as st
 
 from src.services.parser import parse_file
 from src.services.validator import ImportValidator
-from src.ui.common import ensure_db, get_settings, render_page_header
+from src.ui.common import alert_card, ensure_db, get_settings, render_page_header
 
 
 def render():
@@ -69,16 +69,14 @@ def render():
 
     if uploaded is None:
         st.markdown("---")
-        st.markdown(
-            """
-<div style="text-align:center; padding: 18px; background:#1E293B; border:1px dashed #334155; border-radius:14px; color:#94A3B8;">
-  <div style="font-size:28px;">📤</div>
-  <div style="font-weight:700; color:#F1F5F9;">Drop file di atas untuk mulai</div>
-  <div style="font-size:12px;">.xlsx / .csv • maks ~5k baris per upload (konservatif)</div>
-</div>
-            """,
-            unsafe_allow_html=True,
+        empty_state_html = (
+            '<div class="wa-empty">'
+            '<div class="wa-empty-icon">📤</div>'
+            '<div class="wa-empty-title">Drop file di atas untuk mulai</div>'
+            '<div class="wa-empty-hint">.xlsx / .csv • maks ~5k baris per upload (konservatif)</div>'
+            '</div>'
         )
+        st.markdown(empty_state_html, unsafe_allow_html=True)
         return
 
     # WA-Bulk Issue #19: highlight incomplete required fields inline so
@@ -137,11 +135,7 @@ def render():
         # makes the causal link obvious.
         if _name_missing:
             st.markdown(
-                "<div style='background:#450A0A; border:1px solid #7F1D1D; "
-                "border-left:4px solid #EF4444; padding:8px 12px; "
-                "border-radius:8px; color:#FCA5A5; font-size:13px; margin-bottom:8px;'>"
-                "⚠️ <b>Nama job</b> belum diisi — isi di kolom kiri sebelum klik Buat Job."
-                "</div>",
+                alert_card("danger", "⚠️ Nama job belum diisi — isi di kolom kiri sebelum klik Buat Job."),
                 unsafe_allow_html=True,
             )
         col_c1, col_c2 = st.columns([1.2, 1])
@@ -302,8 +296,7 @@ def _render_last_created_banner() -> None:
     job_status = job_info.get("status", "")
     recips = job_info.get("recipients", 0)
     banner_html = (
-        f'<div style="background:#052E16; border:1px solid #166534; '
-        f'padding:12px 16px; border-radius:10px; color:#86EFAC; margin-bottom:12px; '
+        f'<div class="wa-alert-card wa-alert-success" style="margin-bottom:12px; '
         f'display:flex; align-items:center; justify-content:space-between; gap:12px;">'
         f'<div><div style="font-size:15px; font-weight:700;">✅ Job #{job_id} — {job_name}</div>'
         f'<div style="font-size:12px; opacity:0.9; margin-top:2px;">status: {job_status} • {recips} recipient</div></div>'

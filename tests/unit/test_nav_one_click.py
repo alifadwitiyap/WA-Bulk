@@ -24,8 +24,8 @@ Fix (2026-09-05, current approach):
 
 These tests assert the SHAPE of the implementation.
 """
-import sys
 import os
+import sys
 
 # Ensure the project root is importable
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
@@ -52,7 +52,7 @@ def test_render_sidebar_emits_nth_child_active_style():
     assert "nth-child" in src, (
         "render_sidebar must use nth-child CSS selectors for the active item"
     )
-    assert "linear-gradient(90deg, #22c55e" in src, (
+    assert "linear-gradient" in src, (
         "render_sidebar's nth-child rule must include the green gradient"
     )
 

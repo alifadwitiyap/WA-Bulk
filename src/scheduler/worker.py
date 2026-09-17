@@ -69,7 +69,7 @@ def _attach_wh_reloader(settings: Settings, session_factory) -> Settings:
             session.close()
 
     try:
-        setattr(settings, "_reload_wh_from_db", _reload_wh)
+        settings._reload_wh_from_db = _reload_wh
     except Exception:
         # Frozen models / slots — fall back to snapshot values.
         logger.debug("could not attach _reload_wh_from_db to settings; using snapshot")

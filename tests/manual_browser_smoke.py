@@ -1,8 +1,9 @@
 """Final navigation test - properly click sidebar items via JS includes() match."""
 import asyncio
 import json
-import urllib.request
 import time
+import urllib.request
+
 from websockets.asyncio.client import connect
 
 
@@ -76,7 +77,7 @@ async def main():
 
         # Load home
         print("Loading home /")
-        await cdp.call("Page.navigate", {"url": "http://127.0.0.1:8511/"})
+        await cdp.call("Page.navigate", {"url": "http://127.0.0.1:8501/"})
         await cdp.collect_events(8)
 
         # Get list of all labels

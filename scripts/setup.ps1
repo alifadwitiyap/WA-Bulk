@@ -45,9 +45,6 @@ Ok ".env ada"
 # 3) Build
 Info "Build image (pertama 60-70s, berikutnya cache)..."
 docker compose build
-# hermes tmp warning tidak dianggap gagal - cek image tetap ada
-$img = docker images -q wa-bulk-wa-bulk 2>&1
-if (-not $img) { Write-Host "WARN: Build ada warning hermes-tmp tapi image ok - lanjut" -ForegroundColor Yellow }
 Ok "Build ok"
 
 # 4) Up
@@ -56,22 +53,23 @@ docker compose up -d
 if ($LASTEXITCODE -ne 0) { Fail "docker compose up -d gagal" }
 Ok "Container wa-bulk Up"
 
-# 5) Tunggu health
-Info "Tunggu 12s untuk webhook dan Streamlit siap..."
-Start-Sleep -Seconds 12
-$ok = $false
-for ($i=1; $i -le 10; $i++) {
+# 5) Tunggu health — gabung webhook + Streamlit dalam satu retry loop
+Info "Tunggu webhook & UI siap (retry loop)..."
+$webhookOk = $false
+$streamlitOk = $false
+for ($i=1; $i -le 30; $i++) {
     try {
-        $r = Invoke-WebRequest -Uri "http://localhost:8502/health" -TimeoutSec 3 -UseBasicParsing
-        if ($r.StatusCode -eq 200) { $ok = $true; break }
-    } catch { Start-Sleep -Seconds 2 }
+        $r = Invoke-WebRequest -Uri "http://localhost:8502/health" -TimeoutSec 5 -UseBasicParsing
+        if ($r.StatusCode -eq 200) { $webhookOk = $true }
+    } catch { Start-Sleep -Milliseconds 500 }
+    try {
+        $r2 = Invoke-WebRequest -Uri "http://localhost:8501" -TimeoutSec 5 -UseBasicParsing
+        if ($r2.StatusCode -eq 200) { $streamlitOk = $true }
+    } catch { Start-Sleep -Milliseconds 500 }
+    if ($webhookOk -and $streamlitOk) { break }
 }
-if ($ok) { Ok "Webhook http://localhost:8502/health ok" } else { Write-Host "WARN: Webhook belum ok - cek docker logs wa-bulk" -ForegroundColor Yellow }
-
-try {
-    $r2 = Invoke-WebRequest -Uri "http://localhost:8501" -TimeoutSec 5 -UseBasicParsing
-    if ($r2.StatusCode -eq 200) { Ok "Streamlit http://localhost:8501 200" } else { Write-Host "WARN: Streamlit status $($r2.StatusCode)" -ForegroundColor Yellow }
-} catch { Write-Host "WARN: Streamlit belum terjangkau - cek docker logs wa-bulk" -ForegroundColor Yellow }
+if ($webhookOk) { Ok "Webhook http://localhost:8502/health ok" } else { Write-Host "WARN: Webhook belum ok - cek docker logs wa-bulk" -ForegroundColor Yellow }
+if ($streamlitOk) { Ok "Streamlit http://localhost:8501 200" } else { Write-Host "WARN: Streamlit belum terjangkau - cek docker logs wa-bulk" -ForegroundColor Yellow }
 
 Info "Logs terbaru:"
 docker logs wa-bulk --tail 30

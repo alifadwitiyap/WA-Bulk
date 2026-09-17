@@ -9,20 +9,18 @@ services:
       # localhost ke IPv4 first. Dipasangkan dengan Fix B di .streamlit/config.toml
       # (enableWebsocketCompression = false) — permessage-deflate drop frames
       # di relay intermediaries di Docker Desktop WSL2.
-      # Round 4 Fix F: shift ke 8511/8512 supaya Vivaldi (PID 11204) tidak reuse
-      # 3 stale TCP connection ESTABLISHED ke 127.0.0.1:8501 (Docker Desktop
-      # relay PID 6044). Koneksi stale dari run sebelumnya stuck di wslrelay,
-      # WS upgrade pakai keep-alive lama → server side (container baru) close,
-      # client Vivaldi tetap "Pending" sampai socket timeout. Fresh port = fresh
-      # connection pool.
-      - "127.0.0.1:8511:8501"
-      - "127.0.0.1:8512:8502"
+      # Round 4 note: stale browser connections were observed on port 8501
+      # with Vivaldi; those were browser-side cached connections. The root
+      # cause is already addressed by IPv4-only host binding + disabled
+      # WebSocket compression, so standard ports are safe.
+      - "127.0.0.1:8501:8501"
+      - "127.0.0.1:8502:8502"
     env_file:
       - .env
     environment:
-      # WA-Bulk inside docker harus reach host's OpenWA via host.docker.internal, bukan localhost
+      # WA-Bulk inside docker must reach host's OpenWA via host.docker.internal, not localhost
       OPENWA_BASE_URL: "http://host.docker.internal:2785"
-      WEBHOOK_PUBLIC_URL: "http://host.docker.internal:8512/webhook/openwa"
+      WEBHOOK_PUBLIC_URL: "http://host.docker.internal:8502/webhook/openwa"
       TZ: "Asia/Jakarta"
     volumes:
       - wa_data:/app/data

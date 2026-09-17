@@ -4,7 +4,14 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from src.ui.common import ensure_db, get_settings, render_page_header, status_color, status_badge, truncate_utf8
+from src.ui.common import (
+    empty_state,
+    ensure_db,
+    get_settings,
+    render_page_header,
+    status_badge,
+    truncate_utf8,
+)
 
 
 def _session():
@@ -12,20 +19,8 @@ def _session():
 
 
 def _empty_state(emoji: str, title: str, hint: str, action_hint: str = ""):
-    """Nice empty state — emoji + heading + hint + optional next-step.
-
-    Shared by render_jobs() and render_job_detail(). Scheduler keeps its own
-    inline markup (different copy + worker-poll explainer).
-    """
-    st.markdown(
-        f"""<div style="text-align:center; padding: 22px 18px; background:#1E293B; border:1px dashed #334155; border-radius:14px; color:#94A3B8; margin: 8px 0 14px 0;">
-<div style="font-size:36px; line-height:1; margin-bottom:8px;">{emoji}</div>
-<div style="font-weight:700; color:#F1F5F9; font-size:15px; margin-bottom:4px;">{title}</div>
-<div style="font-size:13px; color:#64748b;">{hint}</div>
-{f'<div style="font-size:12px; color:#94a3b8; margin-top:8px; font-style:italic;">{action_hint}</div>' if action_hint else ''}
-</div>""",
-        unsafe_allow_html=True,
-    )
+    """Delegate to shared empty_state helper from common.py."""
+    empty_state(emoji, title, hint, action_hint)
 
 
 # ── Jobs ────────────────────────────────────────────────────────────────────
@@ -84,11 +79,11 @@ def render_jobs():
         completed = sum(1 for j in jobs if j.status in ("completed", "completed_with_errors"))
         failed_jobs = sum(1 for j in jobs if j.status in ("failed", "blocked"))
         c1, c2, c3, c4, c5 = st.columns(5)
-        c1.metric("Total Jobs", total)
-        c2.metric("Queued", queued)
-        c3.metric("Running", running)
-        c4.metric("Completed", completed)
-        c5.metric("Blocked/Failed", failed_jobs)
+        c1.metric("Total Jobs", total, border=True)
+        c2.metric("Queued", queued, border=True)
+        c3.metric("Running", running, border=True)
+        c4.metric("Completed", completed, border=True)
+        c5.metric("Blocked/Failed", failed_jobs, border=True)
 
         # OFF Time chip — at the top of the page
         st.markdown(off_chip, unsafe_allow_html=True)
@@ -131,8 +126,6 @@ def render_jobs():
         with f2:
             q = st.text_input("Cari nama job", placeholder="ketik nama…")
         with f3:
-            st.write("")
-            st.write("")
             if st.button("🔄 Reset", use_container_width=True):
                 st.rerun()
         if sel_status:
@@ -329,7 +322,7 @@ def render_job_detail():
             tz2 = settings.app_timezone
             st.markdown(
                 f"""
-<div style="background:#1E293B; border:1px solid #334155; border-radius:10px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center;">
+<div class="wa-info-card">
   <div>
     <div style="font-weight:700; color:#F1F5F9; font-size:15px;">{job.name}</div>
     <div style="color:#94A3B8; font-size:12px;">ID #{job.id} • {format_local(job.created_at, tz2)} • {job.total_recipients} recipient</div>
@@ -465,14 +458,11 @@ def render_scheduler():
         # Queue counts — metrics cards
         counts = RecipientRepository(session).counts_all()
         if not counts:
-            st.markdown(
-                """<div style="text-align:center; padding: 22px 18px; background:#1E293B; border:1px dashed #334155; border-radius:14px; color:#94A3B8; margin: 8px 0 14px 0;">
-  <div style="font-size:36px; line-height:1; margin-bottom:8px;">📭</div>
-  <div style="font-weight:700; color:#F1F5F9; font-size:15px; margin-bottom:4px;">Queue kosong</div>
-  <div style="font-size:13px; color:#64748b;">Scheduler standby menunggu job. Buat job di **📤 Upload & Create Job** untuk mulai.</div>
-  <div style="font-size:12px; color:#94a3b8; margin-top:8px; font-style:italic;">Worker poll tiap beberapa detik — job `queued`/`scheduled` akan diproses otomatis.</div>
-</div>""",
-                unsafe_allow_html=True,
+            empty_state(
+                "📭",
+                "Queue kosong",
+                "Scheduler standby menunggu job. Buat job di **📤 Upload & Create Job** untuk mulai.",
+                "Worker poll tiap beberapa detik — job `queued`/`scheduled` akan diproses otomatis.",
             )
         else:
             # Show top 6 most relevant statuses first

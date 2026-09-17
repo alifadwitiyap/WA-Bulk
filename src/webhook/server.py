@@ -12,6 +12,8 @@ Environment:
 """
 from __future__ import annotations
 
+import logging
+
 import uvicorn
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -20,6 +22,8 @@ from src.config.db_settings import load_effective_settings
 from src.config.settings import load_settings
 from src.repositories.database import get_session_factory, init_db
 from src.webhook.receiver import WebhookService, validate_signature
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="WA-Bulk Webhook Receiver")
 
@@ -78,7 +82,7 @@ async def health():
 
 def main():
     port = _settings.webhook_port
-    print(f"Starting WA-Bulk webhook server on port {port}...")
+    logger.info("Starting WA-Bulk webhook server on port %s...", port)
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")
 
 

@@ -13,11 +13,8 @@ falled back to defaults (23:59 end).
 """
 from __future__ import annotations
 
-import sys
-import time as _time
-from datetime import datetime, timezone
-from pathlib import Path
-from types import SimpleNamespace as _SimpleNamespace
+from datetime import datetime as _real_datetime
+from datetime import timezone
 
 import pytest
 
@@ -59,7 +56,7 @@ def fresh_db(monkeypatch, tmp_path):
         );
         """
     )
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    now = _real_datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     rows = [
         ("working_hours_enabled", "true", 0, now),
         ("working_hours_start", "00:00", 0, now),
@@ -87,7 +84,6 @@ def fresh_db(monkeypatch, tmp_path):
     # Some Streamlit versions need a fake scriptrun.
     try:
         from streamlit.runtime.scriptrunner import get_script_run_ctx
-        from streamlit.runtime.scriptrunner import add_script_run_ctx
         try:
             ctx = get_script_run_ctx()
         except Exception:
@@ -114,11 +110,36 @@ def fresh_db(monkeypatch, tmp_path):
                 pass
 
 
-def test_guard_status_reflects_db_wh_outside_window(fresh_db):
-    """At JKT 20:30 with WH 00:00–07:00 → off_time=True, reason='off_hours'."""
+def test_guard_status_reflects_db_wh_outside_window(fresh_db, monkeypatch):
+    """guard_status() must report off_time=True when current local time is
+    outside the DB-configured window (00:00–07:00 JKT).
+
+    Uses a frozen clock at 20:30 JKT (= 13:30 UTC on the same day) so the
+    assertion is deterministic and does not depend on the real wall clock.
+    """
     import streamlit as st
+
     from src.ui import common
-    # Reset cached settings so guard_status builds fresh.
+
+    # Frozen timestamp: 2026-09-04 13:30 UTC == 2026-09-04 20:30 JKT.
+    FIXED_UTC = _real_datetime(2026, 9, 4, 13, 30, 0, tzinfo=timezone.utc)
+
+    # Patch datetime.now via a wrapper that delegates to the real class for
+    # everything except .now(). guard_status() does an inline
+    # `from datetime import datetime, timezone`, so we must patch the stdlib
+    # `datetime.datetime` class itself — not a module attribute — to catch
+    # every inline import.
+    _orig_datetime = _real_datetime
+
+    class _FakeDateTime(_orig_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return FIXED_UTC.astimezone(tz) if tz else FIXED_UTC
+
+    import datetime as _stdlib_datetime
+    monkeypatch.setattr(_stdlib_datetime, "datetime", _FakeDateTime)
+
+    # Reset cached settings + guard cache so guard_status builds fresh.
     common._settings_cache = None  # type: ignore[attr-defined]
     if "_guard_status_cache" in st.session_state:
         del st.session_state["_guard_status_cache"]
@@ -126,18 +147,14 @@ def test_guard_status_reflects_db_wh_outside_window(fresh_db):
     gs = common.guard_status(ttl_seconds=0)
     assert gs["now_local"] is not None, "now_local must be set"
     print(f"[test] now_local = {gs['now_local']}, wh = {gs['wh_start']}-{gs['wh_end']}")
-    # Pre-condition sanity: actual local time is past 07:00 in Asia/Jakarta
-    # (the test would be meaningless if the runner is between 00 and 07).
-    assert gs["now_local"].hour >= 8, (
-        f"Test runs at {gs['now_local']} — outside 00-07, so we can verify block. "
-        "If you're seeing this fail on hour, adjust WH end time or run later."
+    assert gs["now_local"].hour == 20, (
+        f"Frozen clock should be 20:30 JKT, got {gs['now_local']}"
     )
-
     assert gs["wh_on"] is True
     assert gs["wh_start"] == "00:00"
     assert gs["wh_end"] == "07:00"
     assert gs["off_time"] is True, (
-        "BUG: off_time should be True (outside 00:00-07:00 at 20:xx JKT). "
+        "BUG: off_time should be True (outside 00:00-07:00). "
         "guard_status() must read DB overrides, not env+defaults."
     )
     assert gs["reason"] == "off_hours"
@@ -156,8 +173,9 @@ def test_guard_status_reflects_db_wh_inside_window_at_mocked_time(fresh_db, monk
     captures the original datetime, then reassigns the symbol in both modules
     the function references. (Pydantic test only — not for production.)
     """
-    from datetime import datetime as _real_dt, timezone
     import zoneinfo
+    from datetime import datetime as _real_dt
+    from datetime import timezone
 
     # 22:00 UTC on Sep 4 = 05:00 JKT on Sep 5 → inside 00:00–07:00 window.
     fixed_now = _real_dt(2026, 9, 4, 22, 0, 0, tzinfo=timezone.utc)

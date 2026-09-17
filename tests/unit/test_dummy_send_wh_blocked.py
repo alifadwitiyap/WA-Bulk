@@ -16,7 +16,6 @@ Inverse case: WH disabled → send_text IS called once.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -43,7 +42,6 @@ def dummy_db(monkeypatch, tmp_path):
     try:
         from src.repositories.repositories import ConfigRepository
         cfg = ConfigRepository(sess)
-        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         # Wipe any default WH/ks first to start clean.
         for k in ("working_hours_enabled", "working_hours_start", "working_hours_end",
                   "working_days", "kill_switch_enabled"):
@@ -53,8 +51,8 @@ def dummy_db(monkeypatch, tmp_path):
         sess.commit()
         for k, v in (
             ("working_hours_enabled", "true"),
-            ("working_hours_start", "00:00"),
-            ("working_hours_end", "07:00"),
+            ("working_hours_start", "08:00"),
+            ("working_hours_end", "08:01"),  # 1-minute window: current time is effectively always outside
             ("working_days", "mon,tue,wed,thu,fri,sat,sun"),
             ("kill_switch_enabled", "false"),
         ):
@@ -78,9 +76,9 @@ def _seed_one_due(db_path):
     """Insert one job + one queued recipient whose send_at is past now."""
     db_url = f"sqlite:///{db_path}"
     from src.config.settings import Settings
-    from src.repositories.database import get_session_factory
-    from src.domain.models import Job, RecipientMessage, utcnow
     from src.domain.enums import JobStatus, RecipientStatus
+    from src.domain.models import Job, RecipientMessage, utcnow
+    from src.repositories.database import get_session_factory
 
     settings = Settings(database_url=db_url)
     factory = get_session_factory(settings)
@@ -150,8 +148,8 @@ def test_dummy_send_blocked_outside_wh(dummy_db, caplog):
         error_message=None, raw_response=None,
     ))
 
-    from src.services.guard import BatteryCounter, SendingGuard
     from src.scheduler.worker import Worker
+    from src.services.guard import BatteryCounter, SendingGuard
 
     guard = SendingGuard(settings, session_factory=factory)
     battery = BatteryCounter(5, 300)
@@ -168,7 +166,7 @@ def test_dummy_send_blocked_outside_wh(dummy_db, caplog):
 
     sess = factory()
     try:
-        summary = worker.run_once(sess)
+        worker.run_once(sess)
     finally:
         sess.close()
 
@@ -208,7 +206,7 @@ def test_dummy_send_allowed_inside_wh_with_wh_disabled(dummy_db):
     finally:
         sess.close()
 
-    job_id = _seed_one_due(dummy_db)
+    _seed_one_due(dummy_db)
     factory, settings = _build_session_factory(dummy_db)
 
     client = MagicMock()
@@ -217,8 +215,8 @@ def test_dummy_send_allowed_inside_wh_with_wh_disabled(dummy_db):
         error_message=None, raw_response=None,
     ))
 
-    from src.services.guard import BatteryCounter, SendingGuard
     from src.scheduler.worker import Worker
+    from src.services.guard import BatteryCounter, SendingGuard
 
     guard = SendingGuard(settings, session_factory=factory)
     battery = BatteryCounter(5, 300)

@@ -476,7 +476,7 @@
    OPENWA_TIMEOUT_SECONDS=30
 
    WEBHOOK_SECRET=change_me
-   WEBHOOK_PUBLIC_URL=http://localhost:8501/webhook/openwa
+   WEBHOOK_PUBLIC_URL=http://localhost:8502/webhook/openwa
 
    SCHEDULER_POLL_SECONDS=15
    MAX_MESSAGES_PER_MINUTE=10

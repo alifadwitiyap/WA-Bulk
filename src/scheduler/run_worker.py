@@ -4,6 +4,8 @@ Usage: python -m src.scheduler.run_worker
 """
 from __future__ import annotations
 
+import logging
+
 from src.config.db_settings import load_effective_settings
 from src.config.settings import load_settings
 from src.integrations.openwa_client import OpenWAClient
@@ -11,6 +13,8 @@ from src.repositories.database import get_session_factory, init_db
 from src.scheduler.worker import RecoveryService, Scheduler, Worker
 from src.services.guard import BatteryCounter, SendingGuard
 from src.utils.logging import setup_logging
+
+logger = logging.getLogger(__name__)
 
 
 def main() -> None:
@@ -51,7 +55,7 @@ def main() -> None:
         session.close()
 
     scheduler.start()
-    print("WA-Bulk worker started. Press Ctrl+C to stop.", flush=True)
+    logger.info("WA-Bulk worker started. Press Ctrl+C to stop.")
     try:
         while True:
             import time
@@ -59,7 +63,7 @@ def main() -> None:
             time.sleep(1)
     except KeyboardInterrupt:
         scheduler.stop()
-        print("Worker stopped.", flush=True)
+        logger.info("Worker stopped.")
 
 
 if __name__ == "__main__":

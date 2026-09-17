@@ -13,7 +13,6 @@ succeeds: job status flips to queued, recipient becomes queued or scheduled
 """
 from __future__ import annotations
 
-import sys
 import uuid as _uuid
 from datetime import datetime, timezone
 
@@ -27,7 +26,7 @@ def job_db(monkeypatch, tmp_path):
     db_url = f"sqlite:///{db_path}"
     monkeypatch.setenv("DATABASE_URL", db_url)
     from src.config.settings import Settings
-    from src.repositories.database import init_db, get_session_factory
+    from src.repositories.database import init_db
     settings = Settings(database_url=db_url)
     init_db(settings)
     yield db_path
@@ -36,9 +35,9 @@ def job_db(monkeypatch, tmp_path):
 def test_resume_job_handles_naive_send_at(job_db, monkeypatch):
     """resume_job must not crash when send_at is naive (legacy DB rows)."""
     from src.config.settings import Settings
-    from src.repositories.database import get_session_factory
     from src.domain.enums import JobStatus, RecipientStatus
     from src.domain.models import Job, RecipientMessage
+    from src.repositories.database import get_session_factory
     from src.services.job_service import JobService
 
     db_url = f"sqlite:///{job_db}"
@@ -102,7 +101,7 @@ def test_resume_job_handles_naive_send_at(job_db, monkeypatch):
         )
         # Recipient must have left paused ( WH off → queued ).
         assert rec.status != RecipientStatus.PAUSED.value, (
-            f"BUG: recipient still paused after resume"
+            "BUG: recipient still paused after resume"
         )
     finally:
         sess.close()

@@ -17,3 +17,6 @@ open_wa_token.txt
 venv/
 .env
 *.log
+.planning/
+graphify-out/
+graphify_out/

@@ -11,7 +11,6 @@ and assert the second call is a no-op (no extra audit row, no DB churn).
 from __future__ import annotations
 
 import uuid as _uuid
-from datetime import datetime, timezone
 
 import pytest
 
@@ -22,7 +21,7 @@ def job_db(monkeypatch, tmp_path):
     db_url = f"sqlite:///{db_path}"
     monkeypatch.setenv("DATABASE_URL", db_url)
     from src.config.settings import Settings
-    from src.repositories.database import init_db, get_session_factory
+    from src.repositories.database import init_db
     settings = Settings(database_url=db_url)
     init_db(settings)
     yield db_path
@@ -31,9 +30,9 @@ def job_db(monkeypatch, tmp_path):
 def _seed_queued_job_with_recipients(db_path, count=2):
     """Seed a queued job with `count` queued recipients."""
     from src.config.settings import Settings
-    from src.repositories.database import get_session_factory
     from src.domain.enums import JobStatus, RecipientStatus
     from src.domain.models import Job, RecipientMessage
+    from src.repositories.database import get_session_factory
 
     db_url = f"sqlite:///{db_path}"
     settings = Settings(database_url=db_url)
@@ -118,9 +117,9 @@ def test_pause_job_idempotent(job_db):
 def test_pause_on_completed_is_noop(job_db):
     """Pause on a completed job is a no-op (terminal state)."""
     from src.config.settings import Settings
-    from src.repositories.database import get_session_factory
     from src.domain.enums import JobStatus
     from src.domain.models import Job
+    from src.repositories.database import get_session_factory
     from src.repositories.repositories import AuditRepository, JobRepository
     from src.services.job_service import JobService
 
@@ -161,9 +160,9 @@ def test_resume_on_paused_logs_then_idempotent(job_db):
     Issue #8.
     """
     from src.config.settings import Settings
-    from src.repositories.database import get_session_factory
     from src.domain.enums import JobStatus, RecipientStatus
     from src.domain.models import Job, RecipientMessage
+    from src.repositories.database import get_session_factory
     from src.repositories.repositories import AuditRepository, JobRepository
     from src.services.job_service import JobService
 

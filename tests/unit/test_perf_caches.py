@@ -11,7 +11,6 @@ HIT and MISS paths. If any of these caches regress, the test fails.
 """
 from __future__ import annotations
 
-import time
 from unittest.mock import MagicMock, patch
 
 from src.repositories.database import _reset_engine_cache_for_tests, init_db
@@ -27,8 +26,6 @@ def test_settings_is_cached_across_calls(db_session, settings):
     """
     import streamlit as st
 
-    from src.ui.common import get_settings
-
     # Bypass set_up_page (which requires Streamlit ScriptRunContext) by
     # populating session_state directly. The cache logic is the only
     # thing under test.
@@ -37,7 +34,6 @@ def test_settings_is_cached_across_calls(db_session, settings):
     st.session_state.settings = load_settings()
     cached_id = id(st.session_state.settings)
     # Direct cache test: call the cache check from common
-    from src.ui import common
 
     assert "settings" in st.session_state
     assert id(st.session_state.settings) == cached_id, (
@@ -54,7 +50,6 @@ def test_get_settings_does_not_recurse_with_set_up_page(db_session, settings):
     to populate the cache. Result: infinite recursion at every page
     render, breaking the entire app with a RecursionError.
     """
-    import streamlit as st
     from unittest.mock import patch
 
     from src.ui.common import get_settings

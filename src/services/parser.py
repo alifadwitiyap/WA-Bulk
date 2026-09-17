@@ -75,7 +75,7 @@ def _parse_csv(content: bytes) -> ParseResult:
             raise ValueError(
                 "File CSV kosong — pastikan file berisi header dan minimal "
                 "1 baris data. Cek juga encoding (UTF-8) dan delimiter (,)."
-            )
+            ) from None
     raise ValueError("unable to decode CSV content")
 
 

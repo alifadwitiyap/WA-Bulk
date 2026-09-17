@@ -107,22 +107,29 @@ svg {
 /* Radio nav - pill style */
 [data-testid="stSidebar"] div[role="radiogroup"] > label,
 [data-testid="stSidebar"] div[role="radiogroup"] > div {
+    display: flex !important;
+    align-items: center !important;
+    width: 100% !important;
     background: rgba(255,255,255,0.04);
     border: 1px solid rgba(255,255,255,0.06);
     border-radius: 8px;
-    padding: 10px 14px;
-    margin-bottom: 6px;
+    padding: 10px 14px !important;
+    margin-bottom: 4px;
+    min-height: 44px;
     transition: background-color 0.2s ease, border-color 0.2s ease;
     color: #CBD5E1;
     font-size: 14px;
     font-weight: 500;
+    box-sizing: border-box !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
 }
 [data-testid="stSidebar"] div[role="radiogroup"] > label:hover,
 [data-testid="stSidebar"] div[role="radiogroup"] > div:hover {
     background: rgba(255,255,255,0.08);
 }
 
-/* Hide native radio dot */
+/* Hide native radio dot — collapse its container so it doesn't push text */
 [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child,
 [data-testid="stSidebar"] div[role="radiogroup"] > div > div:first-child,
 [data-testid="stSidebar"] div[role="radiogroup"] input[type="radio"] {
@@ -132,10 +139,25 @@ svg {
     border: none !important; background: transparent !important;
     opacity: 0 !important; color: transparent !important;
     position: absolute !important; pointer-events: none !important;
+    flex: 0 0 auto !important;
 }
-[data-testid="stSidebar"] div[role="radiogroup"] > label,
-[data-testid="stSidebar"] div[role="radiogroup"] > div {
-    padding-left: 14px !important;
+/* Ensure text container fills remaining width and is left-aligned */
+[data-testid="stSidebar"] div[role="radiogroup"] > label > div:last-child,
+[data-testid="stSidebar"] div[role="radiogroup"] > div > div:last-child {
+    flex: 1 1 auto !important;
+    text-align: left !important;
+    padding-left: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+/* ── Sidebar Element Spacing ── */
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] {
+    margin-bottom: 8px;
+}
+[data-testid="stSidebar"] [data-testid="stHorizontalBlock"] {
+    gap: 8px !important;
 }
 
 /* ── Metric Cards (Swiss Clean) ── */
@@ -143,7 +165,7 @@ svg {
     background: var(--wa-card);
     border: 1px solid var(--wa-border);
     border-radius: 10px;
-    padding: 14px 16px;
+    padding: 12px 16px;
     box-shadow: none;
     transition: box-shadow 0.2s ease;
 }
@@ -156,10 +178,13 @@ svg {
     letter-spacing: 0.04em;
     text-transform: uppercase;
     font-weight: 600;
+    margin-bottom: 4px !important;
 }
 [data-testid="stMetricValue"] {
     color: var(--wa-fg) !important;
     font-weight: 700;
+    font-size: 1.25rem !important;
+    line-height: 1.3 !important;
 }
 
 /* ── Buttons (Flat Swiss) ── */
@@ -174,6 +199,9 @@ svg {
     cursor: pointer;
     background: var(--wa-card);
     color: var(--wa-fg);
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
 }
 .stButton > button:hover {
     border-color: #CBD5E1;
@@ -341,8 +369,12 @@ div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"][style
     width: 100%; border-radius: 8px;
     border: 1px solid var(--wa-border);
     background: var(--wa-card); color: var(--wa-fg);
-    padding: 8px 0; cursor: pointer; font-size: 16px;
+    padding: 10px 14px; cursor: pointer; font-size: 14px;
     min-height: 44px; transition: background-color 0.15s ease;
+    display: flex; align-items: center; justify-content: center;
+    box-sizing: border-box !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
 }
 .wa-sidebar-btn:hover { background: var(--wa-muted); }
 
@@ -353,6 +385,48 @@ div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"][style
         animation-duration: 0.01ms !important;
     }
 }
+
+/* ── Shared Empty State (reusable) ── */
+.wa-empty {
+    text-align: center;
+    padding: 22px 18px;
+    background: var(--wa-card);
+    border: 1px dashed var(--wa-border);
+    border-radius: 10px;
+    color: var(--wa-muted-fg);
+    margin: 8px 0 14px 0;
+}
+.wa-empty-icon { font-size: 36px; line-height: 1; margin-bottom: 8px; }
+.wa-empty-title { font-weight: 700; color: var(--wa-fg); font-size: 15px; margin-bottom: 4px; }
+.wa-empty-hint { font-size: 13px; color: #64748B; }
+.wa-empty-action { font-size: 12px; color: var(--wa-muted-fg); margin-top: 8px; font-style: italic; }
+
+/* ── Shared Alert Card (danger/warning/success) ── */
+.wa-alert-card {
+    padding: 12px 16px;
+    border-radius: 10px;
+    border: 1px solid var(--wa-border);
+    border-left: 4px solid var(--wa-muted-fg);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--wa-fg);
+    margin-bottom: 8px;
+}
+.wa-alert-danger { background: #450A0A; border-color: #7F1D1D; border-left-color: var(--wa-destructive); color: #FCA5A5; }
+.wa-alert-success { background: #052E16; border-color: #166534; border-left-color: var(--wa-accent); color: #86EFAC; }
+.wa-alert-warning { background: #451A03; border-color: #78350F; border-left-color: #D97706; color: #FCD34D; }
+
+/* ── Shared Info Card (job summary, preview) ── */
+.wa-info-card {
+    background: var(--wa-card);
+    border: 1px solid var(--wa-border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
 </style>
         """,
         unsafe_allow_html=True,
@@ -444,8 +518,8 @@ def guard_status(ttl_seconds: int = 10) -> dict:
         import zoneinfo
         from datetime import datetime, timezone
 
-        from src.config.settings import load_settings as _load
         from src.config.db_settings import load_effective_settings
+        from src.config.settings import load_settings as _load
         from src.repositories.database import get_session_factory, init_db
         from src.repositories.repositories import ConfigRepository
         from src.services.working_hours import (
@@ -643,8 +717,8 @@ def render_sidebar() -> str:
         # Branding
         st.markdown(
             """
-<div style="display:flex; align-items:center; gap:12px; padding: 6px 2px 14px 2px;">
-  <div style="width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; background: #16a34a; color:white; font-size:20px; font-weight:900;">💬</div>
+<div style="display:flex; align-items:center; gap:12px; padding: 8px 4px 16px 4px;">
+  <div style="width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center; background: #16a34a; color:white; font-size:20px; font-weight:900; flex-shrink:0;">💬</div>
   <div>
     <div style="font-size:18px; font-weight:900; color:#f8fafc; line-height:1;">WA-Bulk</div>
     <div style="font-size:11px; color:#94a3b8; letter-spacing:0.6px; text-transform:uppercase;">WhatsApp Bulk Sender</div>
@@ -702,7 +776,7 @@ def render_sidebar() -> str:
         def _fmt(k: str) -> str:
             return f"{ICON_MAP.get(k, '•')}  {k}"
 
-        page = st.radio(
+        st.radio(
             "Navigasi",
             keys,
             index=keys.index(active),
@@ -743,9 +817,6 @@ def render_sidebar() -> str:
         # active_idx is server-side state (st.session_state.nav_page),
         # so this is consistent across renders.
         st.markdown(active_style, unsafe_allow_html=True)
-
-        # legacy var
-        page = st.session_state.nav_page
 
         st.divider()
         st.markdown(
@@ -812,18 +883,39 @@ def render_page_header(title: str, subtitle: str = "", icon: str = "") -> None:
     )
 
 
-def status_color(status: str) -> str:
-    """Return CSS color for a job/recipient status (used in badges)."""
-    s = status.lower()
-    if s in ("sent", "delivered", "read", "completed"):
-        return "#16a34a"
-    if s in ("queued", "running", "sending", "scheduled", "pending"):
-        return "#0ea5e9"
-    if s in ("failed", "blocked", "invalid", "cancelled", "completed_with_errors"):
-        return "#ef4444"
-    if s in ("paused", "unknown", "draft"):
-        return "#f59e0b"
-    return "#64748b"
+def empty_state(emoji: str, title: str, hint: str, action_hint: str = "") -> None:
+    """Reusable empty state — emoji + heading + hint + optional next-step.
+
+    Shared by Jobs, Job Detail, Upload, and Scheduler. Uses the `.wa-empty`
+    CSS class so all empty states are visually identical.
+    """
+    action_html = (
+        f'<div class="wa-empty-action">{action_hint}</div>' if action_hint else ""
+    )
+    st.markdown(
+        f"""<div class="wa-empty">
+<div class="wa-empty-icon">{emoji}</div>
+<div class="wa-empty-title">{title}</div>
+<div class="wa-empty-hint">{hint}</div>
+{action_html}
+</div>""",
+        unsafe_allow_html=True,
+    )
+
+
+def alert_card(level: str, title: str, detail: str = "") -> str:
+    """Reusable alert card HTML — level: 'danger', 'success', 'warning'.
+
+    Returns HTML string for use with unsafe_allow_html=True.
+    Uses `.wa-alert-card` CSS classes for consistent styling.
+    """
+    cls = f"wa-alert-{level}"
+    detail_html = f"<br/><span>{detail}</span>" if detail else ""
+    return (
+        f'<div class="wa-alert-card {cls}">'
+        f"<b>{title}</b>{detail_html}"
+        f"</div>"
+    )
 
 
 def status_badge(status: str, prefix: str = "●") -> str:

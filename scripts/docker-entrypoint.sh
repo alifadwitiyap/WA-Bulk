@@ -9,10 +9,22 @@ echo "[entrypoint] Starting WA-Bulk..."
 # Pastikan data/logs ada (volume mount bisa kosong)
 mkdir -p data logs
 
-# Trap SIGTERM/SIGINT untuk graceful shutdown
-trap 'echo "[entrypoint] Shutting down..."; kill $WEBHOOK_PID $WORKER_PID 2>/dev/null || true; wait $WEBHOOK_PID $WORKER_PID 2>/dev/null || true; exit 0' TERM INT
+# Runtime env early, biar semua proses turunin stdout/logger yang sama
+export PYTHONUNBUFFERED=1
+export STREAMLIT_LOG_LEVEL=info
+export STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
+export WEBHOOK_PORT="${WEBHOOK_PORT:-8502}"
+export CORS_ORIGINS="${CORS_ORIGINS:-localhost,127.0.0.1}"
+# Trap SIGTERM/SIGINT untuk graceful shutdown (guard PID kosong)
+shutdown_cmd='echo "[entrypoint] Shutting down..."; '
+shutdown_cmd+='[ -n "${WEBHOOK_PID:-}" ] && kill "$WEBHOOK_PID" 2>/dev/null || true; '
+shutdown_cmd+='[ -n "${WORKER_PID:-}" ] && kill "$WORKER_PID" 2>/dev/null || true; '
+shutdown_cmd+='[ -n "${WEBHOOK_PID:-}" ] && wait "$WEBHOOK_PID" 2>/dev/null || true; '
+shutdown_cmd+='[ -n "${WORKER_PID:-}" ] && wait "$WORKER_PID" 2>/dev/null || true; '
+shutdown_cmd+='exit 0'
+eval "trap '$shutdown_cmd' TERM INT"
 
-# 1) Webhook server (port dari WEBHOOK_PORT env, default 8502)
+# 1) Webhook server (port dari WEBHOOK_PORT env)
 echo "[entrypoint] Starting webhook server..."
 python -m src.webhook.server &
 WEBHOOK_PID=$!
@@ -36,9 +48,13 @@ echo "[entrypoint] worker pid=$WORKER_PID"
 # set, tapi CLI flag lebih reliable karena prioritas lebih tinggi).
 # Kalau browser masih cached → Hard Reload (Ctrl+Shift+R) + clear site cookies.
 echo "[entrypoint] Starting Streamlit on 0.0.0.0:8501 (use http://127.0.0.1:8501 from Windows browser)..."
-# Round 3 debug: force unbuffered Python output supaya log muncul real-time
-# di `docker logs` + set Streamlit logger ke root dengan level INFO.
-export PYTHONUNBUFFERED=1
-export STREAMLIT_LOG_LEVEL=info
-export STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
-exec python3 -u -m streamlit run app.py --server.port=8501 --server.address=0.0.0.0 --server.headless=true --server.enableWebsocketCompression=false --server.enableCORS=false --server.enableXsrfProtection=false --browser.gatherUsageStats=false --logger.level=info
+exec python3 -u -m streamlit run app.py \
+  --server.port=8501 \
+  --server.address=0.0.0.0 \
+  --server.headless=true \
+  --server.enableWebsocketCompression=false \
+  --server.enableCORS=true \
+  --server.enableXsrfProtection=true \
+  --server.corsAllowedOrigins="${CORS_ORIGINS}" \
+  --browser.gatherUsageStats=false \
+  --logger.level=info

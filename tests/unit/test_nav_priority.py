@@ -11,8 +11,6 @@ URL ?job_id=N > detail_job_id > selected_job_id > newest.
 """
 from __future__ import annotations
 
-import pytest
-
 
 def test_url_param_wins_over_session_state():
     """URL job_id should be the top priority when reading on the Job

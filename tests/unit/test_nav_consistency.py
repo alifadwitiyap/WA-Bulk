@@ -12,7 +12,7 @@ icon for "Foo".
 from src.ui.common import ICON_MAP, PAGE_DEFS, render_page_header
 
 
-def test_page_defs_has_seven_entries():
+def test_page_defs_count():
     """Guard against silent page add/remove."""
     assert len(PAGE_DEFS) == 7
 

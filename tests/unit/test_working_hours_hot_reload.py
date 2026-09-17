@@ -45,7 +45,7 @@ def fresh_db():
             working_hours_end="23:59",
             working_days="mon,tue,wed,thu,fri,sat,sun",
         )
-        from src.repositories.database import init_db, get_session_factory
+        from src.repositories.database import get_session_factory, init_db
 
         init_db(s)
         factory = get_session_factory(s)
@@ -87,7 +87,6 @@ def _set_wh(sess, *, enabled=None, start=None, end=None, days=None):
 def test_resolve_wh_uses_reloader_when_attached(fresh_db):
     """When ``_reload_wh_from_db`` is attached, helper uses its values,
     NOT the snapshot values from the Settings object."""
-    from datetime import datetime, timezone
 
     s, factory = fresh_db
     sess = factory()

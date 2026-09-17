@@ -29,14 +29,29 @@ echo "ℹ️  Start container..."
 docker compose up -d
 echo "✅ Container Up"
 
-echo "ℹ️  Tunggu 12s..."
-sleep 12
-if curl -sf http://localhost:8502/health >/dev/null; then
+echo "ℹ️  Tunggu webhook siap (retry loop)..."
+webhookOk=false
+for i in $(seq 1 30); do
+  if curl -sf http://localhost:8502/health >/dev/null; then
+    webhookOk=true
+    break
+  fi
+  sleep 0.5
+done
+if [ "$webhookOk" = true ]; then
   echo "✅ Webhook http://localhost:8502/health → ok"
 else
   echo "⚠️  Webhook belum ok — cek docker logs wa-bulk"
 fi
-if curl -sf -o /dev/null -w "%{http_code}" http://localhost:8501 | grep -q 200; then
+streamlitOk=false
+for i in $(seq 1 30); do
+  if curl -sf -o /dev/null http://localhost:8501; then
+    streamlitOk=true
+    break
+  fi
+  sleep 0.5
+done
+if [ "$streamlitOk" = true ]; then
   echo "✅ Streamlit http://localhost:8501 → 200"
 else
   echo "⚠️  Streamlit belum terjangkau"
