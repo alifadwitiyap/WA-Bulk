@@ -318,8 +318,8 @@ def render_settings():
 
         # ── Footer kecil ──
         st.markdown(
-            """<div style="text-align:center; padding:14px 0 6px 0; color:#94a3b8; font-size:12px; border-top:1px solid #e2e8f0; margin-top:18px;">
-        built 4 life <span style="font-size:14px;">🫶✨🚀</span> — with love by WA-Bulk
+            """<div style="text-align:center; padding:14px 0 6px 0; color:#475569; font-size:12px; border-top:1px solid #E4E7EB; margin-top:18px; font-family:'Inter',sans-serif; letter-spacing:0.01em;">
+        Built 4 Life <span style="color:#DC2626;">&#9829;</span> &mdash; From real life needs to real life solutions.
         </div>""",
             unsafe_allow_html=True,
         )

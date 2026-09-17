@@ -18,9 +18,9 @@ def _empty_state(emoji: str, title: str, hint: str, action_hint: str = ""):
     inline markup (different copy + worker-poll explainer).
     """
     st.markdown(
-        f"""<div style="text-align:center; padding: 22px 18px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:14px; color:#64748b; margin: 8px 0 14px 0;">
+        f"""<div style="text-align:center; padding: 22px 18px; background:#1E293B; border:1px dashed #334155; border-radius:14px; color:#94A3B8; margin: 8px 0 14px 0;">
 <div style="font-size:36px; line-height:1; margin-bottom:8px;">{emoji}</div>
-<div style="font-weight:700; color:#334155; font-size:15px; margin-bottom:4px;">{title}</div>
+<div style="font-weight:700; color:#F1F5F9; font-size:15px; margin-bottom:4px;">{title}</div>
 <div style="font-size:13px; color:#64748b;">{hint}</div>
 {f'<div style="font-size:12px; color:#94a3b8; margin-top:8px; font-style:italic;">{action_hint}</div>' if action_hint else ''}
 </div>""",
@@ -59,12 +59,12 @@ def render_jobs():
         )
         tz_label = settings.app_timezone
         if off_time and gs["reason"] == "kill_switch":
-            off_chip = '<span style="display:inline-block; padding:4px 10px; border-radius:999px; background:#fee2e2; color:#991b1b; font-weight:700; border:1px solid #fecaca; font-size:12px;">⛔ KILL SWITCH</span>'
+            off_chip = '<span style="display:inline-block; padding:4px 10px; border-radius:999px; background:#450A0A; color:#FCA5A5; font-weight:700; border:1px solid #7F1D1D; font-size:12px;">⛔ KILL SWITCH</span>'
             off_tooltip = "Kill switch AKTIF — worker tidak akan mengirim sampai dimatikan di Settings."
         elif off_time and gs["reason"] == "off_hours":
             off_chip = (
                 f'<span style="display:inline-block; padding:4px 10px; border-radius:999px; '
-                f'background:#fef3c7; color:#92400e; font-weight:700; border:1px solid #fde68a; '
+                f'background:#451A03; color:#FCD34D; font-weight:700; border:1px solid #78350F; '
                 f'font-size:12px;" '
                 f'title="Luar jam kerja {gs["wh_start"]}\u2013{gs["wh_end"]} ({tz_label}) — '
                 f'Job akan dikirim otomatis pada {nxt_str}">'
@@ -76,7 +76,7 @@ def render_jobs():
                 f"Resume job akan defer recipients ke `scheduled` sampai window berikutnya."
             )
         else:
-            off_chip = '<span style="display:inline-block; padding:4px 10px; border-radius:999px; background:#dcfce7; color:#166534; font-weight:700; border:1px solid #bbf7d0; font-size:12px;">✅ ON TIME</span>'
+            off_chip = '<span style="display:inline-block; padding:4px 10px; border-radius:999px; background:#052E16; color:#86EFAC; font-weight:700; border:1px solid #166534; font-size:12px;">✅ ON TIME</span>'
             off_tooltip = f"Sedang dalam jam kerja ({tz_label}) — worker siap mengirim."
 
         # Top metrics
@@ -201,7 +201,7 @@ def render_jobs():
                 if job:
                     col = status_color(job.status)
                     st.markdown(
-                        f'<span style="display:inline-block; padding:4px 12px; border-radius:999px; background:{col}15; color:{col}; font-weight:700; border:1px solid {col}30;">● {job.status}</span> <span style="color:#64748b; font-size:13px;">— {job.name}</span>',
+                        f'<span style="display:inline-block; padding:4px 12px; border-radius:999px; background:{col}15; color:{col}; font-weight:700; border:1px solid {col}30;">● {job.status}</span> <span style="color:#94A3B8; font-size:13px;">— {job.name}</span>',
                         unsafe_allow_html=True,
                     )
                     st.caption(f"{job.sent_count}/{job.total_recipients} terkirim • {job.failed_count} gagal")
@@ -333,14 +333,14 @@ def render_job_detail():
             tz2 = settings.app_timezone
             st.markdown(
                 f"""
-<div style="background:white; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center;">
+<div style="background:#1E293B; border:1px solid #334155; border-radius:14px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center;">
   <div>
-    <div style="font-weight:800; color:#0f172a; font-size:15px;">{job.name}</div>
-    <div style="color:#64748b; font-size:12px;">ID #{job.id} • {format_local(job.created_at, tz2)} • {job.total_recipients} recipient</div>
+    <div style="font-weight:800; color:#F1F5F9; font-size:15px;">{job.name}</div>
+    <div style="color:#94A3B8; font-size:12px;">ID #{job.id} • {format_local(job.created_at, tz2)} • {job.total_recipients} recipient</div>
   </div>
   <div style="text-align:right;">
     <span style="display:inline-block; padding:6px 14px; border-radius:999px; background:{col}15; color:{col}; font-weight:800; border:1px solid {col}30; font-size:12px;">● {job.status.upper()}</span>
-    <div style="color:#334155; font-size:12px; margin-top:6px;">{pct:.0f}% • {job.sent_count} sent • {job.failed_count} failed</div>
+    <div style="color:#CBD5E1; font-size:12px; margin-top:6px;">{pct:.0f}% • {job.sent_count} sent • {job.failed_count} failed</div>
   </div>
 </div>
                 """,
@@ -470,9 +470,9 @@ def render_scheduler():
         counts = RecipientRepository(session).counts_all()
         if not counts:
             st.markdown(
-                """<div style="text-align:center; padding: 22px 18px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:14px; color:#64748b; margin: 8px 0 14px 0;">
+                """<div style="text-align:center; padding: 22px 18px; background:#1E293B; border:1px dashed #334155; border-radius:14px; color:#94A3B8; margin: 8px 0 14px 0;">
   <div style="font-size:36px; line-height:1; margin-bottom:8px;">📭</div>
-  <div style="font-weight:700; color:#334155; font-size:15px; margin-bottom:4px;">Queue kosong</div>
+  <div style="font-weight:700; color:#F1F5F9; font-size:15px; margin-bottom:4px;">Queue kosong</div>
   <div style="font-size:13px; color:#64748b;">Scheduler standby menunggu job. Buat job di **📤 Upload & Create Job** untuk mulai.</div>
   <div style="font-size:12px; color:#94a3b8; margin-top:8px; font-style:italic;">Worker poll tiap beberapa detik — job `queued`/`scheduled` akan diproses otomatis.</div>
 </div>""",

@@ -189,19 +189,9 @@ def render():
                     # tampilkan hasil — rich cards with status dot + label + detail
                     all_ok = all(ok for _, ok, _ in results)
                     for label, ok, detail in results:
-                        _dot = "#22c55e" if ok else "#ef4444"
-                        _bg = "#f0fdf4" if ok else "#fef2f2"
-                        _border = "#bbf7d0" if ok else "#fecaca"
-                        _title_color = "#166534" if ok else "#991b1b"
-                        _icon = "✅" if ok else "❌"
+                        _cls = "wa-status-ok" if ok else "wa-status-err"
                         st.markdown(
-                            f"""<div style="display:flex; align-items:flex-start; gap:12px; padding:12px 14px; background:{_bg}; border:1px solid {_border}; border-left:5px solid {_dot}; border-radius:10px; margin-bottom:8px;">
-  <div style="font-size:20px; line-height:1;">{_icon}</div>
-  <div style="flex:1;">
-    <div style="font-weight:700; color:{_title_color}; font-size:14px; margin-bottom:2px;">{label}</div>
-    <div style="color:#475569; font-size:13px; line-height:1.5;">{detail}</div>
-  </div>
-</div>""",
+                            f'<div class="wa-check-card {_cls}"><strong>{label}</strong> \u2014 {detail}</div>',
                             unsafe_allow_html=True,
                         )
                     st.divider()

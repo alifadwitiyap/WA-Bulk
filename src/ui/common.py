@@ -23,94 +23,248 @@ LABEL_MAP = {key: label for key, _, label in PAGE_DEFS}
 
 
 def _inject_css() -> None:
-    """Inject global CSS for modern look. Called once per session.
+    """Inject global CSS for modern look. Called every rerun.
 
-    Guarded against re-injection because Streamlit reruns this module top-to-bottom
-    on every widget interaction. Without the guard, the inline <style> block
-    accumulates in the DOM (~600 copies after extended sessions) and pushes
-    real widgets off-screen, making the main panel appear blank.
+    Streamlit nuked the DOM (including injected <style>) on every widget
+    interaction / page click. The old guard caused custom CSS to vanish
+    after the first click, reverting sidebar nav to raw radio buttons.
+    Re-injecting every run is safe: identical <style> blocks don't
+    accumulate visually, and the browser deduplicates them in the cascade.
     """
-    if st.session_state.get("_css_injected"):
-        return
-    st.session_state["_css_injected"] = True
     st.markdown(
         """
 <style>
-/* Sidebar branding - dark gradient */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+/* ── Design Tokens (dark-first, operational dashboard) ── */
+:root {
+    --wa-primary: #0F172A;
+    --wa-on-primary: #F1F5F9;
+    --wa-secondary: #1E293B;
+    --wa-accent: #059669;
+    --wa-on-accent: #FFFFFF;
+    --wa-bg: #0F172A;
+    --wa-fg: #F1F5F9;
+    --wa-card: #1E293B;
+    --wa-muted: #1E293B;
+    --wa-muted-fg: #94A3B8;
+    --wa-border: #334155;
+    --wa-destructive: #EF4444;
+    --wa-ring: #059669;
+}
+
+/* ── Base Typography ── */
+html, body, [data-testid="stAppViewContainer"], [class*="stApp"] {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background: var(--wa-bg);
+    color: var(--wa-fg);
+    font-size: 16px;
+    line-height: 1.5;
+}
+h1, h2, h3, h4, h5, h6 {
+    font-family: 'Inter', sans-serif !important;
+    color: var(--wa-fg) !important;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+/* Scope Inter to user-content only; never touch Streamlit internal icons */
+[data-testid="stAppViewContainer"] p,
+[data-testid="stAppViewContainer"] > .block-container label,
+[data-testid="stAppViewContainer"] > .block-container li,
+[data-testid="stAppViewContainer"] > .block-container td,
+[data-testid="stAppViewContainer"] > .block-container th,
+.stMarkdown p, .stMarkdown span, .stMarkdown li,
+.stCaption, .stText, [data-testid="stMetricValue"],
+[data-testid="stAlert"] p, [data-testid="stAlert"] span {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+}
+/* Protect Material Symbols / Icons from any font override */
+span[class*="material-symbols"],
+span[class*="MaterialSymbols"],
+[data-testid*="icon"] span,
+.stIcon span,
+svg {
+    font-family: 'Material Symbols Outlined', 'Material Icons' !important;
+    font-variation-settings: normal !important;
+}
+
+/* ── Sidebar (Swiss Dark Panel) ── */
 [data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #0f172a 0%, #1e293b 55%, #0f172a 100%);
+    background: var(--wa-primary);
     border-right: 1px solid rgba(255,255,255,0.06);
-    /* Issue #23: let long sidebar content scroll instead of being clipped
-       at narrow viewport heights. Scrollbar styled to match dark theme. */
     overflow-y: auto;
     overflow-x: hidden;
 }
 [data-testid="stSidebar"] * {
-    color: #e2e8f0;
+    color: #CBD5E1;
 }
 [data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3 {
-    color: #f8fafc !important;
+    color: #F8FAFC !important;
 }
+
 /* Radio nav - pill style */
 [data-testid="stSidebar"] div[role="radiogroup"] > label,
 [data-testid="stSidebar"] div[role="radiogroup"] > div {
     background: rgba(255,255,255,0.04);
     border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 10px 14px;
-    margin-bottom: 8px;
-    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
-    color: #e2e8f0;
+    margin-bottom: 6px;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+    color: #CBD5E1;
+    font-size: 14px;
+    font-weight: 500;
 }
-/* The active-state gradient is now applied by nth-child rules
-   emitted server-side from render_sidebar(), targeting the active
-   item's position in PAGE_DEFS. The previous `:has(input:checked)`
-   approach was silently broken by Streamlit's CSS parser (no :has()
-   support). nth-child works because it's a CSS2 baseline selector. */
 [data-testid="stSidebar"] div[role="radiogroup"] > label:hover,
 [data-testid="stSidebar"] div[role="radiogroup"] > div:hover {
     background: rgba(255,255,255,0.08);
-    transform: translateX(2px);
 }
-/* HIDE the native radio circle (red dot) — it's the source of the
-   visual inconsistency between fresh load and post-nav-switch. The
-   input stays functional; we just don't show its dot.
-   Issue #5: previous selector `> label > div:first-child` missed the
-   marker element in some render paths. We now hide BOTH the first-child
-   div AND the inner span/svg via attribute + structural selectors. */
+
+/* Hide native radio dot */
 [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child,
 [data-testid="stSidebar"] div[role="radiogroup"] > div > div:first-child,
 [data-testid="stSidebar"] div[role="radiogroup"] input[type="radio"] {
-    width: 0 !important;
-    height: 0 !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: none !important;
-    background: transparent !important;
-    opacity: 0 !important;
-    color: transparent !important;
-    position: absolute !important;
-    pointer-events: none !important;
+    width: 0 !important; height: 0 !important;
+    min-width: 0 !important; min-height: 0 !important;
+    margin: 0 !important; padding: 0 !important;
+    border: none !important; background: transparent !important;
+    opacity: 0 !important; color: transparent !important;
+    position: absolute !important; pointer-events: none !important;
 }
 [data-testid="stSidebar"] div[role="radiogroup"] > label,
 [data-testid="stSidebar"] div[role="radiogroup"] > div {
     padding-left: 14px !important;
 }
-/* Metric cards */
+
+/* ── Metric Cards (Swiss Clean) ── */
 [data-testid="stMetric"] {
-    background: white;
-    border: 1px solid #e2e8f0;
-    border-radius: 14px;
-    padding: 16px 18px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+    background: var(--wa-card);
+    border: 1px solid var(--wa-border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    box-shadow: none;
+    transition: box-shadow 0.2s ease;
 }
-/* WA-Bulk Issue #4: responsive sidebar.
-   Below 768px the fixed-width sidebar used to overlap the main panel.
-   We collapse it to a slide-in drawer that's toggled by Streamlit's
-   built-in sidebar button (which is still present in the header at
-   all breakpoints). At desktop sizes the layout is unchanged. */
+[data-testid="stMetric"]:hover {
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+[data-testid="stMetric"] label {
+    color: var(--wa-muted-fg) !important;
+    font-size: 11px !important;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-weight: 600;
+}
+[data-testid="stMetricValue"] {
+    color: var(--wa-fg) !important;
+    font-weight: 700;
+}
+
+/* ── Buttons (Flat Swiss) ── */
+.stButton > button, button[kind="secondary"] {
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    border: 1px solid var(--wa-border);
+    padding: 10px 18px;
+    min-height: 44px;
+    transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    cursor: pointer;
+    background: var(--wa-card);
+    color: var(--wa-fg);
+}
+.stButton > button:hover {
+    border-color: #CBD5E1;
+    background: var(--wa-muted);
+    box-shadow: none;
+    transform: none;
+}
+.stButton > button[kind="primary"], div[data-testid="stButton"] > button[kind="primary"] {
+    background: var(--wa-accent) !important;
+    color: var(--wa-on-accent) !important;
+    border: none !important;
+    box-shadow: none;
+    font-weight: 700;
+}
+.stButton > button[kind="primary"]:hover {
+    background: #047857 !important;
+    box-shadow: none;
+    transform: none;
+}
+
+/* ── Dataframes ── */
+[data-testid="stDataFrame"] {
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--wa-border);
+    box-shadow: none;
+}
+
+/* ── Alerts / Info boxes ── */
+[data-testid="stAlert"] {
+    border-radius: 8px;
+    border: 1px solid var(--wa-border);
+}
+
+/* ── Expander ── */
+.streamlit-expanderHeader {
+    border-radius: 8px;
+    background: var(--wa-muted);
+    font-weight: 600;
+    font-size: 14px;
+    border: 1px solid var(--wa-border);
+}
+
+/* ── Page Header ── */
+.wa-header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 0 16px 0;
+    border-bottom: 1px solid var(--wa-border);
+    margin-bottom: 20px;
+}
+.wa-logo {
+    width: 44px; height: 44px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--wa-accent);
+    color: white; font-size: 20px; font-weight: 800;
+}
+.wa-title { font-size: 20px; font-weight: 700; color: var(--wa-fg); line-height: 1.2; }
+.wa-subtitle { font-size: 13px; color: var(--wa-muted-fg); letter-spacing: 0.01em; }
+.wa-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--wa-muted); color: var(--wa-fg); font-size: 11px; font-weight: 600;
+    padding: 4px 10px; border-radius: 999px; border: 1px solid var(--wa-border);
+}
+.wa-badge-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--wa-accent); }
+
+/* ── Bordered Containers (Cards) ── */
+div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"][style*="border"] {
+    border-radius: 10px !important;
+    border-color: var(--wa-border) !important;
+}
+
+/* ── Input Focus Rings ── */
+.stTextInput input:focus, .stTextArea textarea:focus, .stSelectbox select:focus,
+.stNumberInput input:focus {
+    border-color: var(--wa-ring) !important;
+    box-shadow: 0 0 0 3px rgba(30, 58, 95, 0.12) !important;
+}
+.stTextInput > div > div > input,
+.stTextInput > div > div {
+    max-width: 100% !important;
+}
+
+/* ── Tabs ── */
+[data-testid="stTabs"] button[role="tab"] {
+    font-weight: 600;
+    font-size: 14px;
+    padding: 8px 16px;
+    min-height: 44px;
+}
+
+/* ── Responsive ── */
 @media (max-width: 768px) {
     [data-testid="stSidebar"] {
         min-width: 260px !important;
@@ -128,84 +282,38 @@ def _inject_css() -> None:
     [data-testid="stMetricValue"] {
         font-size: 1.1rem !important;
     }
-    /* Hide the Alur footer block on narrow screens to prevent vertical
-       clipping (Issue #23) — the info is in the app footer already. */
     .wa-sidebar-footer-caption {
         display: none;
     }
 }
-[data-testid="stMetric"] label {
-    color: #64748b !important;
-    font-size: 12px !important;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-}
-[data-testid="stMetricValue"] {
-    color: #0f172a !important;
-}
-/* Buttons - rounded */
-.stButton > button {
-    border-radius: 10px;
-    font-weight: 600;
-    border: none;
-    padding: 10px 18px;
-    transition: all 0.15s ease;
-}
-.stButton > button[kind="primary"] {
-    background: linear-gradient(90deg, #22c55e, #16a34a);
-    color: white;
-    box-shadow: 0 4px 12px rgba(34,197,94,0.3);
-}
-.stButton > button:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px rgba(0,0,0,0.12);
-}
-/* Dataframes - rounded */
-[data-testid="stDataFrame"] {
-    border-radius: 12px;
-    overflow: hidden;
-    border: 1px solid #e2e8f0;
-}
-/* Info/success boxes */
-[data-testid="stAlert"] {
-    border-radius: 12px;
-}
-/* Expander */
-.streamlit-expanderHeader {
-    border-radius: 10px;
-    background: #f8fafc;
-}
-/* Header */
-.wa-header {
-    display:flex; align-items:center; gap:14px;
-    padding: 10px 0 18px 0;
-    border-bottom: 1px solid #e2e8f0;
-    margin-bottom: 18px;
-}
-.wa-logo {
-    width:44px; height:44px; border-radius:12px;
-    display:flex; align-items:center; justify-content:center;
-    background: linear-gradient(135deg, #22c55e 0%, #0ea5e9 100%);
-    color: white; font-size:22px; font-weight:800;
-    box-shadow: 0 6px 16px rgba(34,197,94,0.3);
-}
-.wa-title { font-size:20px; font-weight:800; color:#0f172a; line-height:1.1; }
-.wa-subtitle { font-size:12px; color:#64748b; letter-spacing:0.4px; }
-.wa-badge {
-    display:inline-flex; align-items:center; gap:6px;
-    background:#f1f5f9; color:#334155; font-size:11px; font-weight:600;
-    padding:4px 10px; border-radius:999px; border:1px solid #e2e8f0;
-}
-.wa-badge-dot { width:8px; height:8px; border-radius:999px; background:#22c55e; box-shadow:0 0 0 4px rgba(34,197,94,0.15); }
 
-/* Issue #14: text inputs inside bordered cards should respect the
-   card's padding. By default st.text_input fills the parent column
-   width — but when nested in st.container(border=True) the input's
-   max-width can exceed the visible card. This caps input width to
-   the card width minus 2rem padding. */
-.stTextInput > div > div > input,
-.stTextInput > div > div {
-    max-width: 100% !important;
+/* ── Check Cards (Setup page) ── */
+.wa-check-card {
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 12px 14px; border-radius: 8px; margin-bottom: 8px;
+    background: var(--wa-card); border: 1px solid var(--wa-border);
+    border-left: 4px solid var(--wa-muted-fg);
+    font-size: 13px; line-height: 1.5; color: var(--wa-fg);
+}
+.wa-check-card.wa-status-ok { border-left-color: var(--wa-accent); }
+.wa-check-card.wa-status-err { border-left-color: var(--wa-destructive); }
+
+/* ── Sidebar Quick Buttons (dark-first) ── */
+.wa-sidebar-btn {
+    width: 100%; border-radius: 8px;
+    border: 1px solid var(--wa-border);
+    background: var(--wa-card); color: var(--wa-fg);
+    padding: 8px 0; cursor: pointer; font-size: 16px;
+    min-height: 44px; transition: background-color 0.15s ease;
+}
+.wa-sidebar-btn:hover { background: var(--wa-muted); }
+
+/* ── Reduced Motion ── */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
 }
 </style>
         """,
@@ -458,28 +566,24 @@ def _health_badge() -> str:
         s = load_settings()
         ok = OpenWAClient(s).health_check()
         if ok:
-            # Issue #16: green pill — healthy. Saturated green background
-            # with white text reads clearly on the dark gradient.
             html = (
-                '<span class="wa-badge" style="background:linear-gradient(90deg,#22c55e,#16a34a);'
-                'color:#fff;border:1px solid rgba(255,255,255,0.25);font-weight:700;">'
-                '<span class="wa-badge-dot" style="background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,0.3);"></span>'
+                '<span class="wa-badge" style="background:#059669;'
+                'color:#fff;border:1px solid rgba(255,255,255,0.15);font-weight:700;">'
+                '<span class="wa-badge-dot" style="background:#fff;"></span>'
                 ' OpenWA OK</span>'
             )
         else:
-            # Amber pill — server reachable but session not ready.
             html = (
-                '<span class="wa-badge" style="background:linear-gradient(90deg,#f59e0b,#d97706);'
-                'color:#fff;border:1px solid rgba(255,255,255,0.25);font-weight:700;">'
-                '<span class="wa-badge-dot" style="background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,0.3);"></span>'
+                '<span class="wa-badge" style="background:#D97706;'
+                'color:#fff;border:1px solid rgba(255,255,255,0.15);font-weight:700;">'
+                '<span class="wa-badge-dot" style="background:#fff;"></span>'
                 ' OpenWA down</span>'
             )
     except Exception:
-        # Grey pill — unknown / error.
         html = (
-            '<span class="wa-badge" style="background:#475569;color:#cbd5e1;'
-            'border:1px solid rgba(255,255,255,0.15);font-weight:700;">'
-            '<span class="wa-badge-dot" style="background:#94a3b8;box-shadow:none;"></span>'
+            '<span class="wa-badge" style="background:#475569;color:#CBD5E1;'
+            'border:1px solid rgba(255,255,255,0.1);font-weight:700;">'
+            '<span class="wa-badge-dot" style="background:#94A3B8;"></span>'
             ' OpenWA —</span>'
         )
     st.session_state[cache_key] = {"html": html, "_at": now_ts, "ok": ok if "ok" in dir() else None}
@@ -502,7 +606,7 @@ def render_sidebar() -> str:
         st.markdown(
             """
 <div style="display:flex; align-items:center; gap:12px; padding: 6px 2px 14px 2px;">
-  <div style="width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; background: linear-gradient(135deg, #22c55e, #0ea5e9); color:white; font-size:20px; font-weight:900; box-shadow:0 6px 16px rgba(34,197,94,0.35);">💬</div>
+  <div style="width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; background: #16a34a; color:white; font-size:20px; font-weight:900;">💬</div>
   <div>
     <div style="font-size:18px; font-weight:900; color:#f8fafc; line-height:1;">WA-Bulk</div>
     <div style="font-size:11px; color:#94a3b8; letter-spacing:0.6px; text-transform:uppercase;">WhatsApp Bulk Sender</div>
@@ -511,7 +615,7 @@ def render_sidebar() -> str:
             """,
             unsafe_allow_html=True,
         )
-        st.caption("v0.2 • Personal • Asia/Jakarta")
+        st.caption("v0.2 • Personal • Asia/Jakarta", help="Versi & timezone aktif")
         st.markdown(_health_badge(), unsafe_allow_html=True)
         st.divider()
 
@@ -540,8 +644,20 @@ def render_sidebar() -> str:
         def _on_nav_change() -> None:
             st.session_state.nav_page = st.session_state.nav_radio
 
-        if "nav_radio" in st.session_state and st.session_state.nav_radio != st.session_state.nav_page:
+        # Bidirectional sync: force nav_radio to match nav_page so the
+        # radio widget renders with the correct active index on the very
+        # first paint (after reload) and after any external nav_page change.
+        if st.session_state.get("nav_radio") != st.session_state.nav_page:
             st.session_state.nav_radio = st.session_state.nav_page
+
+        # Track the page the nth-child active-style CSS was last generated
+        # for. When nav_page changes between reruns, the stale CSS block
+        # (which targets the OLD index) lingers because the global
+        # _inject_css() is guarded and won't re-fire. We reset
+        # _css_injected so set_up_page() re-injects the sidebar CSS on the
+        # next rerun AND the fresh nth-child rule targets the new index.
+        # _css_injected guard removed — CSS injects every run now
+        st.session_state["_css_page"] = active
 
         def _fmt(k: str) -> str:
             return f"{ICON_MAP.get(k, '•')}  {k}"
@@ -572,14 +688,13 @@ def render_sidebar() -> str:
             f'[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child({active_idx+1})'
         )
         base = (
-            'background: linear-gradient(90deg, #22c55e 0%, #16a34a 100%) !important;'
-            'border-color: rgba(255,255,255,0.18) !important;'
-            'box-shadow: 0 4px 12px rgba(34,197,94,0.30) !important;'
-            'color: white !important;'
+            'background: #059669 !important;'
+            'border-color: rgba(255,255,255,0.12) !important;'
+            'color: #000000 !important;'
         )
         active_style = (
             f"<style>\n{selectors} {{ {base} }}\n"
-            f"{selectors} p {{ color: white !important; font-weight: 700 !important; }}\n"
+            f"{selectors} p {{ color: #000000 !important; font-weight: 700 !important; }}\n"
             f"</style>"
         )
 
@@ -595,10 +710,10 @@ def render_sidebar() -> str:
         st.divider()
         st.markdown(
             """
-<div class="wa-sidebar-footer-caption" style="font-size:11px; color:#94a3b8; line-height:1.6;">
-<b style="color:#e2e8f0;">Alur:</b> Upload → Validasi → Create Job → Worker kirim<br/>
-<span style="color:#64748b;">Guard:</span> rate limit, jitter, cooldown, kill-switch<br/>
-<a href="https://github.com" style="color:#38bdf8; text-decoration:none;">Docs</a> • <span style="color:#475569;">MVP 0.2</span>
+<div class="wa-sidebar-footer-caption" style="font-size:11px; color:#cbd5e1; line-height:1.6;">
+<b style="color:#ffffff;">Alur:</b> Upload → Validasi → Create Job → Worker kirim<br/>
+<span style="color:#94a3b8;">Guard:</span> rate limit, jitter, cooldown, kill-switch<br/>
+<a href="https://github.com" style="color:#38bdf8; text-decoration:none;">Docs</a> • <span style="color:#94a3b8;">MVP 0.2</span>
 </div>
             """,
             unsafe_allow_html=True,
@@ -609,15 +724,13 @@ def render_sidebar() -> str:
         col_a, col_b = st.columns(2)
         with col_a:
             st.markdown(
-                "<button aria-label='Refresh app' "
-                "style='width:100%;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;color:#0f172a;padding:8px 0;cursor:pointer;font-size:16px;' "
+                "<button class='wa-sidebar-btn' aria-label='Refresh app' "
                 "onclick=\"window.parent.location.reload()\">🔄</button>",
                 unsafe_allow_html=True,
             )
         with col_b:
             st.markdown(
-                "<button aria-label='Buka docs/runbook' "
-                "style='width:100%;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;color:#0f172a;padding:8px 0;cursor:pointer;font-size:16px;' "
+                "<button class='wa-sidebar-btn' aria-label='Buka docs/runbook' "
                 "onclick=\"alert('Lihat docs/runbook.md di D:\\\\project\\\\WA-Bulk')\">📖</button>",
                 unsafe_allow_html=True,
             )
