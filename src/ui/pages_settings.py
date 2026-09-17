@@ -209,8 +209,8 @@ def render_settings():
         with tab3:
             # Header bahaya yang jelas
             st.markdown(
-                """<div style="background: linear-gradient(90deg, #7f1d1d 0%, #dc2626 100%); padding:16px 20px; border-radius:12px; color:white; margin-bottom:16px;">
-                <div style="font-size:18px; font-weight:800;">⛔ Danger Zone</div>
+                """<div style="background:#450A0A; border:1px solid #7F1D1D; border-left:4px solid #EF4444; padding:16px 20px; border-radius:10px; color:#FCA5A5; margin-bottom:16px;">
+                <div style="font-size:18px; font-weight:700;">⛔ Danger Zone</div>
                 <div style="font-size:12px; opacity:0.9; margin-top:4px;">Aksi di sini <b>berbahaya & tidak bisa dibatalkan</b>. Baca peringatan dengan teliti sebelum klik.</div>
                 </div>""",
                 unsafe_allow_html=True,
@@ -229,8 +229,8 @@ def render_settings():
                     except Exception:
                         ks_on = False
                     if ks_on:
-                        st.markdown("""<div style="background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #dc2626; padding:12px; border-radius:8px;">
-                        <b style="color:#991b1b;">⛔ Kill-switch AKTIF</b><br/><span style="color:#7f1d1d; font-size:13px;">Worker tidak akan kirim pesan baru sampai dimatikan.</span></div>""", unsafe_allow_html=True)
+                        st.markdown("""<div style="background:#450A0A; border:1px solid #7F1D1D; border-left:4px solid #EF4444; padding:12px; border-radius:8px;">
+                        <b style="color:#FCA5A5;">⛔ Kill-switch AKTIF</b><br/><span style="color:#FCA5A5; font-size:13px;">Worker tidak akan kirim pesan baru sampai dimatikan.</span></div>""", unsafe_allow_html=True)
                         st.write("")
                         if st.button("🟢 Matikan Kill-switch (resume)", type="primary", use_container_width=True):
                             cfg.set("kill_switch_enabled", "false")
@@ -238,8 +238,8 @@ def render_settings():
                             st.success("Kill-switch dimatikan — worker boleh kirim lagi.")
                             st.rerun()
                     else:
-                        st.markdown("""<div style="background:#f0fdf4; border:1px solid #bbf7d0; border-left:4px solid #22c55e; padding:12px; border-radius:8px;">
-                        <b style="color:#166534;">✅ Kill-switch OFF</b><br/><span style="color:#15803d; font-size:13px;">Pengiriman berjalan normal.</span></div>""", unsafe_allow_html=True)
+                        st.markdown("""<div style="background:#052E16; border:1px solid #166534; border-left:4px solid #059669; padding:12px; border-radius:8px;">
+                        <b style="color:#86EFAC;">✅ Kill-switch OFF</b><br/><span style="color:#86EFAC; font-size:13px;">Pengiriman berjalan normal.</span></div>""", unsafe_allow_html=True)
                         st.write("")
                         with st.expander("🔴 Aktifkan kill-switch?"):
                             st.warning("Ini menghentikan semua attempt baru tanpa menghapus data job. Gunakan saat error beruntun / OpenWA bermasalah.")
@@ -318,7 +318,7 @@ def render_settings():
 
         # ── Footer kecil ──
         st.markdown(
-            """<div style="text-align:center; padding:14px 0 6px 0; color:#475569; font-size:12px; border-top:1px solid #E4E7EB; margin-top:18px; font-family:'Inter',sans-serif; letter-spacing:0.01em;">
+            """<div style="text-align:center; padding:14px 0 6px 0; color:#94A3B8; font-size:12px; border-top:1px solid #334155; margin-top:18px; font-family:'Inter',sans-serif; letter-spacing:0.01em;">
         Built 4 Life <span style="color:#DC2626;">&#9829;</span> &mdash; From real life needs to real life solutions.
         </div>""",
             unsafe_allow_html=True,

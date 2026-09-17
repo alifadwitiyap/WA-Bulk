@@ -298,6 +298,44 @@ div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"][style
 .wa-check-card.wa-status-ok { border-left-color: var(--wa-accent); }
 .wa-check-card.wa-status-err { border-left-color: var(--wa-destructive); }
 
+/* ── Status Pills / Badges (dark-first, DESIGN.md) ── */
+.wa-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    border: 1px solid transparent;
+}
+.wa-pill-success {
+    background: #052E16;
+    color: #86EFAC;
+    border-color: #166534;
+}
+.wa-pill-warning {
+    background: #451A03;
+    color: #FCD34D;
+    border-color: #78350F;
+}
+.wa-pill-error {
+    background: #450A0A;
+    color: #FCA5A5;
+    border-color: #7F1D1D;
+}
+.wa-pill-info {
+    background: #082F49;
+    color: #7DD3FC;
+    border-color: #0369A1;
+}
+.wa-pill-neutral {
+    background: #1E293B;
+    color: #CBD5E1;
+    border-color: #334155;
+}
+
 /* ── Sidebar Quick Buttons (dark-first) ── */
 .wa-sidebar-btn {
     width: 100%; border-radius: 8px;
@@ -506,7 +544,7 @@ def render_guard_banner() -> None:
 
         if gs["reason"] == "kill_switch":
             st.error(
-                f"🛑 **Kill Switch AKTIF** — worker tidak akan mengirim pesan apapun. "
+                f"**Kill Switch AKTIF** — worker tidak akan mengirim pesan apapun. "
                 f"Matikan di **Settings → Guard** untuk melanjutkan. "
                 f"(`{now_str}` {tz_label})",
                 icon="🛑",
@@ -515,7 +553,7 @@ def render_guard_banner() -> None:
             nxt = gs["next_window_local"]
             nxt_str = nxt.strftime("%a %d %b %H:%M %z") if nxt else "—"
             st.warning(
-                f"⏸ **OFF Time** — sekarang `{gs['now_local'].strftime('%a %d %b %H:%M %z')}` "
+                f"**OFF Time** — sekarang `{gs['now_local'].strftime('%a %d %b %H:%M %z')}` "
                 f"({tz_label}). WH aktif `{gs['wh_start']}–{gs['wh_end']}` "
                 f"({gs['wh_days']}). Job akan dijalankan otomatis di jam kerja pada "
                 f"`{nxt_str}` ({tz_label}). Resume job tetap bisa diklik tapi recipients "
@@ -656,7 +694,9 @@ def render_sidebar() -> str:
         # _inject_css() is guarded and won't re-fire. We reset
         # _css_injected so set_up_page() re-injects the sidebar CSS on the
         # next rerun AND the fresh nth-child rule targets the new index.
-        # _css_injected guard removed — CSS injects every run now
+        prev_page = st.session_state.get("_css_page")
+        if prev_page is not None and prev_page != active:
+            st.session_state["_css_injected"] = False
         st.session_state["_css_page"] = active
 
         def _fmt(k: str) -> str:
@@ -688,13 +728,13 @@ def render_sidebar() -> str:
             f'[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child({active_idx+1})'
         )
         base = (
-            'background: #059669 !important;'
+            'background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;'
             'border-color: rgba(255,255,255,0.12) !important;'
-            'color: #000000 !important;'
+            'color: #FFFFFF !important;'
         )
         active_style = (
             f"<style>\n{selectors} {{ {base} }}\n"
-            f"{selectors} p {{ color: #000000 !important; font-weight: 700 !important; }}\n"
+            f"{selectors} p {{ color: #FFFFFF !important; font-weight: 700 !important; }}\n"
             f"</style>"
         )
 
@@ -784,6 +824,23 @@ def status_color(status: str) -> str:
     if s in ("paused", "unknown", "draft"):
         return "#f59e0b"
     return "#64748b"
+
+
+def status_badge(status: str, prefix: str = "●") -> str:
+    """Return HTML status pill styled with dark-first design tokens."""
+    s = (status or "").lower()
+    if s in ("sent", "delivered", "read", "completed"):
+        cls = "wa-pill-success"
+    elif s in ("queued", "running", "sending", "scheduled", "pending"):
+        cls = "wa-pill-info"
+    elif s in ("failed", "blocked", "invalid", "cancelled", "completed_with_errors"):
+        cls = "wa-pill-error"
+    elif s in ("paused", "unknown", "draft"):
+        cls = "wa-pill-warning"
+    else:
+        cls = "wa-pill-neutral"
+    label = f"{prefix} {status.upper()}" if prefix else status.upper()
+    return f'<span class="wa-status-pill {cls}">{label}</span>'
 
 
 def truncate_utf8(text: str, max_chars: int, ellipsis: str = "…") -> str:

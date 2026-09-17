@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from src.ui.common import ensure_db, get_settings, render_page_header, status_color, truncate_utf8
+from src.ui.common import ensure_db, get_settings, render_page_header, status_color, status_badge, truncate_utf8
 
 
 def _session():
@@ -59,13 +59,11 @@ def render_jobs():
         )
         tz_label = settings.app_timezone
         if off_time and gs["reason"] == "kill_switch":
-            off_chip = '<span style="display:inline-block; padding:4px 10px; border-radius:999px; background:#450A0A; color:#FCA5A5; font-weight:700; border:1px solid #7F1D1D; font-size:12px;">⛔ KILL SWITCH</span>'
+            off_chip = '<span class="wa-status-pill wa-pill-error">⛔ KILL SWITCH</span>'
             off_tooltip = "Kill switch AKTIF — worker tidak akan mengirim sampai dimatikan di Settings."
         elif off_time and gs["reason"] == "off_hours":
             off_chip = (
-                f'<span style="display:inline-block; padding:4px 10px; border-radius:999px; '
-                f'background:#451A03; color:#FCD34D; font-weight:700; border:1px solid #78350F; '
-                f'font-size:12px;" '
+                f'<span class="wa-status-pill wa-pill-warning" '
                 f'title="Luar jam kerja {gs["wh_start"]}\u2013{gs["wh_end"]} ({tz_label}) — '
                 f'Job akan dikirim otomatis pada {nxt_str}">'
                 f'\u23f8 OFF TIME</span>'
@@ -76,7 +74,7 @@ def render_jobs():
                 f"Resume job akan defer recipients ke `scheduled` sampai window berikutnya."
             )
         else:
-            off_chip = '<span style="display:inline-block; padding:4px 10px; border-radius:999px; background:#052E16; color:#86EFAC; font-weight:700; border:1px solid #166534; font-size:12px;">✅ ON TIME</span>'
+            off_chip = '<span class="wa-status-pill wa-pill-success">✅ ON TIME</span>'
             off_tooltip = f"Sedang dalam jam kerja ({tz_label}) — worker siap mengirim."
 
         # Top metrics
@@ -199,9 +197,8 @@ def render_jobs():
                     st.caption("✨ Job baru yang kamu buat")
                 job = JobRepository(session).get_by_id(sel)
                 if job:
-                    col = status_color(job.status)
                     st.markdown(
-                        f'<span style="display:inline-block; padding:4px 12px; border-radius:999px; background:{col}15; color:{col}; font-weight:700; border:1px solid {col}30;">● {job.status}</span> <span style="color:#94A3B8; font-size:13px;">— {job.name}</span>',
+                        f'{status_badge(job.status)} <span style="color:#94A3B8; font-size:13px;">— {job.name}</span>',
                         unsafe_allow_html=True,
                     )
                     st.caption(f"{job.sent_count}/{job.total_recipients} terkirim • {job.failed_count} gagal")
@@ -327,19 +324,18 @@ def render_job_detail():
             return
         with c_info:
             pct = (job.sent_count / job.total_recipients * 100) if job.total_recipients else 0
-            col = status_color(job.status)
             from src.utils.timezone import format_local
 
             tz2 = settings.app_timezone
             st.markdown(
                 f"""
-<div style="background:#1E293B; border:1px solid #334155; border-radius:14px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center;">
+<div style="background:#1E293B; border:1px solid #334155; border-radius:10px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center;">
   <div>
-    <div style="font-weight:800; color:#F1F5F9; font-size:15px;">{job.name}</div>
+    <div style="font-weight:700; color:#F1F5F9; font-size:15px;">{job.name}</div>
     <div style="color:#94A3B8; font-size:12px;">ID #{job.id} • {format_local(job.created_at, tz2)} • {job.total_recipients} recipient</div>
   </div>
   <div style="text-align:right;">
-    <span style="display:inline-block; padding:6px 14px; border-radius:999px; background:{col}15; color:{col}; font-weight:800; border:1px solid {col}30; font-size:12px;">● {job.status.upper()}</span>
+    {status_badge(job.status)}
     <div style="color:#CBD5E1; font-size:12px; margin-top:6px;">{pct:.0f}% • {job.sent_count} sent • {job.failed_count} failed</div>
   </div>
 </div>
