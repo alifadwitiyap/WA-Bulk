@@ -164,3 +164,55 @@ from served HTML; `pytest` — **104 passed** (no regression).
 Regression budget: app-shell TTFB ≤ baseline × 1.5 (6.2ms) — observed 3.5ms,
 well inside. Gate: `pytest tests/` (104) + `curl` health (HTTP 200).
 
+## Adversarial QA (2026-09-18, ulw-qa + Comet CDP)
+
+Method: Comet browser driven via CDP (`qa_screenshots.py`), all 7 sidebar
+pages navigated, captured at 1440×900, plus DOM probes (computed styles,
+regression flags) and per-element CSS assertion.
+
+### Bugs found by QA and fixed
+
+1. **Active nav highlight broken** — `render_sidebar()` emits an `nth-child`
+   rule scoped `[role="radiogroup"] > label:nth-child(N)`, but Streamlit 1.49
+   wraps each radio item (`stRadio > radiogroup > DIV > LABEL`), so nothing
+   matched. Additionally the base pill rule in `_inject_css()` sets the same
+   `background` with equal specificity and later source order, so it overrode
+   the gradient even when the selector did match. Fixed by anchoring the
+   active selector on `div.stRadio` (raises specificity) and covering the
+   wrapped layout. Observed: `background-image:
+   linear-gradient(135deg, rgb(4,120,87), rgb(3,108,91))` on the clicked
+   item; verified visually on Jobs/Job Detail/Scheduler/Settings/Logs/Setup.
+
+2. **Raw markdown in empty states** — `empty_state()` interpolates `hint` /
+   `action_hint` into raw HTML with `unsafe_allow_html=True`, so Streamlit
+   never parsed the `**bold**` and `` `code` `` markup callers passed.
+   Observed literally as `**Upload & Create Job**` and
+   `` `phone_number` ``. Fixed with a minimal `_md_to_html` converter
+   (`**x** → <b>x</b>`, `` `x` → <code>x</code> ``) applied to both fields,
+   plus `.wa-empty-hint code/b` styling (monospace chip, bold color).
+
+3. **Empty-state hint color below AA** — `.wa-empty-hint` used `#64748B`
+   on `#1E293B` (≈3.0:1). Bumped to `--wa-muted-fg` `#94A3B8` (5.7:1 ✓ AA).
+
+### Verified clean (probes + visual)
+
+| Check | Result |
+|---|---|
+| All 7 pages dark, no white bg | PASS (body `rgb(15,23,42)` on every page) |
+| Active nav gradient tracks clicked page | PASS (all 7) |
+| `Built 4 Life ♥` footer present | PASS |
+| Sidebar logo square = `#047857` | PASS (`rgb(4,120,87)`) |
+| Literal `**` / raw backticks in empty states | PASS (none remain) |
+| `keyboard_arrow_right` | present as DOM text inside an expander
+   `stIconMaterial` span, but `visibility:hidden` by Streamlit's own styling —
+   not visually rendered; pre-existing, not a regression |
+
+### Regression sweep
+
+- `pytest tests/` — **104 passed** (run 3× during the QA loop)
+- Container healthy, HTTP 200 after each rebuild
+- `python -m py_compile` clean on all edited files
+
+QA verdict: **PASS** for the audited scope (design-system compliance,
+contrast, nav, empty states). Screenshot evidence in `qa_screens/`.
+

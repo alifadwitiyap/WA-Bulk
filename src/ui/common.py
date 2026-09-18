@@ -401,7 +401,16 @@ div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"][style
 }
 .wa-empty-icon { font-size: 36px; line-height: 1; margin-bottom: 8px; }
 .wa-empty-title { font-weight: 700; color: var(--wa-fg); font-size: 15px; margin-bottom: 4px; }
-.wa-empty-hint { font-size: 13px; color: #64748B; }
+.wa-empty-hint { font-size: 13px; color: #94A3B8; }
+.wa-empty-hint code, .wa-empty-action code {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 12px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 4px;
+    padding: 1px 5px;
+}
+.wa-empty-hint b { color: #F1F5F9; font-weight: 600; }
 .wa-empty-action { font-size: 12px; color: var(--wa-muted-fg); margin-top: 8px; font-style: italic; }
 
 /* ── Shared Alert Card (danger/warning/success) ── */
@@ -800,9 +809,22 @@ def render_sidebar() -> str:
         #   [data-testid="stSidebar"] [role="radiogroup"] > label:nth-child(N) { ... gradient ... }
         # Streamlit renders each radio item as either `> label` or `> div`
         # depending on render path. We cover both with two selectors.
+        # Streamlit 1.49 DOM: stRadio > [role=radiogroup] > DIV > LABEL,
+        # i.e. each radio item is wrapped in an inner div and is NOT a direct
+        # child of the radiogroup. Target the wrapper div (which carries the
+        # visible background) in the wrapped layout, plus the legacy
+        # direct-child layout, using the same nth-child index.
+        # Specificity: the base pill rule in _inject_css() sets
+        # `background: rgba(255,255,255,0.04)` on the same elements with the
+        # same specificity. Equal specificity loses to source order, and the
+        # base rule's <style> block is emitted after this one, so the active
+        # gradient needs a strictly higher specificity — anchor on the
+        # .stRadio wrapper ancestor (always present in Streamlit's radio
+        # widget) to beat the base rule.
         selectors = (
-            f'[data-testid="stSidebar"] [role="radiogroup"] > label:nth-child({active_idx+1}), '
-            f'[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child({active_idx+1})'
+            f'[data-testid="stSidebar"] div.stRadio [role="radiogroup"] > div:nth-child({active_idx+1}), '
+            f'[data-testid="stSidebar"] div.stRadio [role="radiogroup"] > div:nth-child({active_idx+1}) label, '
+            f'[data-testid="stSidebar"] div.stRadio [role="radiogroup"] > label:nth-child({active_idx+1})'
         )
         base = (
             'background: linear-gradient(135deg, #047857 0%, #036C5B 100%) !important;'
@@ -892,14 +914,25 @@ def empty_state(emoji: str, title: str, hint: str, action_hint: str = "") -> Non
     Shared by Jobs, Job Detail, Upload, and Scheduler. Uses the `.wa-empty`
     CSS class so all empty states are visually identical.
     """
+    # Hint text carries inline markdown (**bold**, `code`). It is interpolated
+    # into raw HTML below, where Streamlit will not parse markdown for us, so
+    # convert the two constructs callers actually use. Everything else passes
+    # through untouched.
+    def _md_to_html(text: str) -> str:
+        import re as _re
+
+        text = _re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+        text = _re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
+        return text
+
     action_html = (
-        f'<div class="wa-empty-action">{action_hint}</div>' if action_hint else ""
+        f'<div class="wa-empty-action">{_md_to_html(action_hint)}</div>' if action_hint else ""
     )
     st.markdown(
         f"""<div class="wa-empty">
 <div class="wa-empty-icon">{emoji}</div>
 <div class="wa-empty-title">{title}</div>
-<div class="wa-empty-hint">{hint}</div>
+<div class="wa-empty-hint">{_md_to_html(hint)}</div>
 {action_html}
 </div>""",
         unsafe_allow_html=True,
