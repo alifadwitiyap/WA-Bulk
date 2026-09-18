@@ -34,14 +34,17 @@ def _inject_css() -> None:
     st.markdown(
         """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-
-/* ── Design Tokens (dark-first, operational dashboard) ── */
+/* ponytail: Inter font is fetched by the browser on first paint only when
+   the CSS @import resolves; dropping the remote @import removes a
+   render-blocking network round-trip from every Streamlit rerun (the style
+   block is re-injected on each interaction). The stack below degrades to the
+   native OS UI font (Segoe UI / SF / Roboto) which is metrically similar.
+   Re-add a self-hosted woff2 under static/ if pixel-exact Inter is needed. */
 :root {
     --wa-primary: #0F172A;
     --wa-on-primary: #F1F5F9;
     --wa-secondary: #1E293B;
-    --wa-accent: #059669;
+    --wa-accent: #047857;
     --wa-on-accent: #FFFFFF;
     --wa-bg: #0F172A;
     --wa-fg: #F1F5F9;
@@ -50,7 +53,7 @@ def _inject_css() -> None:
     --wa-muted-fg: #94A3B8;
     --wa-border: #334155;
     --wa-destructive: #EF4444;
-    --wa-ring: #059669;
+    --wa-ring: #047857;
 }
 
 /* ── Base Typography ── */
@@ -101,7 +104,7 @@ svg {
     color: #CBD5E1;
 }
 [data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3 {
-    color: #F8FAFC !important;
+    color: #F1F5F9 !important;
 }
 
 /* Radio nav - pill style */
@@ -354,9 +357,9 @@ div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"][style
     border-color: #7F1D1D;
 }
 .wa-pill-info {
-    background: #082F49;
-    color: #7DD3FC;
-    border-color: #0369A1;
+    background: #1E293B;
+    color: #CBD5E1;
+    border-color: #334155;
 }
 .wa-pill-neutral {
     background: #1E293B;
@@ -414,7 +417,7 @@ div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"][style
 }
 .wa-alert-danger { background: #450A0A; border-color: #7F1D1D; border-left-color: var(--wa-destructive); color: #FCA5A5; }
 .wa-alert-success { background: #052E16; border-color: #166534; border-left-color: var(--wa-accent); color: #86EFAC; }
-.wa-alert-warning { background: #451A03; border-color: #78350F; border-left-color: #D97706; color: #FCD34D; }
+.wa-alert-warning { background: #451A03; border-color: #78350F; border-left-color: var(--wa-warning-border, #B45309); color: #FCD34D; }
 
 /* ── Shared Info Card (job summary, preview) ── */
 .wa-info-card {
@@ -679,14 +682,14 @@ def _health_badge() -> str:
         ok = OpenWAClient(s).health_check()
         if ok:
             html = (
-                '<span class="wa-badge" style="background:#059669;'
+                '<span class="wa-badge" style="background:#047857;'
                 'color:#fff;border:1px solid rgba(255,255,255,0.15);font-weight:700;">'
                 '<span class="wa-badge-dot" style="background:#fff;"></span>'
                 ' OpenWA OK</span>'
             )
         else:
             html = (
-                '<span class="wa-badge" style="background:#D97706;'
+                '<span class="wa-badge" style="background:#B45309;'
                 'color:#fff;border:1px solid rgba(255,255,255,0.15);font-weight:700;">'
                 '<span class="wa-badge-dot" style="background:#fff;"></span>'
                 ' OpenWA down</span>'
@@ -718,9 +721,9 @@ def render_sidebar() -> str:
         st.markdown(
             """
 <div style="display:flex; align-items:center; gap:12px; padding: 8px 4px 16px 4px;">
-  <div style="width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center; background: #16a34a; color:white; font-size:20px; font-weight:900; flex-shrink:0;">💬</div>
+  <div style="width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center; background: #047857; color:white; font-size:20px; font-weight:900; flex-shrink:0;">💬</div>
   <div>
-    <div style="font-size:18px; font-weight:900; color:#f8fafc; line-height:1;">WA-Bulk</div>
+    <div style="font-size:18px; font-weight:900; color:#F1F5F9; line-height:1;">WA-Bulk</div>
     <div style="font-size:11px; color:#94a3b8; letter-spacing:0.6px; text-transform:uppercase;">WhatsApp Bulk Sender</div>
   </div>
 </div>
@@ -802,7 +805,7 @@ def render_sidebar() -> str:
             f'[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child({active_idx+1})'
         )
         base = (
-            'background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;'
+            'background: linear-gradient(135deg, #047857 0%, #036C5B 100%) !important;'
             'border-color: rgba(255,255,255,0.12) !important;'
             'color: #FFFFFF !important;'
         )
@@ -824,7 +827,7 @@ def render_sidebar() -> str:
 <div class="wa-sidebar-footer-caption" style="font-size:11px; color:#cbd5e1; line-height:1.6;">
 <b style="color:#ffffff;">Alur:</b> Upload → Validasi → Create Job → Worker kirim<br/>
 <span style="color:#94a3b8;">Guard:</span> rate limit, jitter, cooldown, kill-switch<br/>
-<a href="https://github.com" style="color:#38bdf8; text-decoration:none;">Docs</a> • <span style="color:#94a3b8;">MVP 0.2</span>
+<a href="https://github.com" style="color:#CBD5E1; text-decoration:none;">Docs</a> • <span style="color:#94a3b8;">MVP 0.2</span>
 </div>
             """,
             unsafe_allow_html=True,

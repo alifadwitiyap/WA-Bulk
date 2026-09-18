@@ -490,8 +490,9 @@ def render_scheduler():
                 ]
                 if chart_items:
                     chart_df = pd.DataFrame(chart_items)
-                    # green-500, semantik "delivered" — bukan AI-default indigo
-                    st.bar_chart(chart_df, x="status", y="count", color="#22c55e", horizontal=False)
+                    # Delivered-bar accent. Emerald-700 (#047857) matches
+                    # --wa-accent so chart, badges, and CTAs read as one system.
+                    st.bar_chart(chart_df, x="status", y="count", color="#047857", horizontal=False)
                     # Issue #15: show the max value inline as a caption so
                     # users can confirm the Y-axis tick spacing without
                     # squinting at the chart. Vega-Lite's nice-rounding

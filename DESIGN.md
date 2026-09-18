@@ -39,11 +39,16 @@ Dark-first. 3 surface levels via luminance stepping (~6-8% per level). No pure b
 | `--wa-fg` | `#F1F5F9` | Primary text |
 | `--wa-muted-fg` | `#94A3B8` | Secondary text, captions, labels |
 | `--wa-border` | `#334155` | Card borders, dividers, input borders |
-| `--wa-accent` | `#059669` | Primary CTA, active nav, health badge OK |
+| `--wa-accent` | `#047857` | Primary CTA, active nav, health badge OK |
 | `--wa-on-accent` | `#FFFFFF` | Text on accent background |
 | `--wa-destructive` | `#EF4444` | Error states, kill switch |
-| `--wa-ring` | `#059669` | Focus ring color |
+| `--wa-ring` | `#047857` | Focus ring color |
 | `--wa-primary` | `#0F172A` | Sidebar background |
+
+<!-- Warning border-left accent for alert cards / inline badges.
+     DESIGN.md body palette uses #78350F for the warning *border*; this
+     darker amber-700 (#B45309) is the text-bearing badge variant so
+     white badge text keeps WCAG AA (5.02:1). -->
 
 ### Semantic Status Colors (dark-mode adjusted)
 
@@ -62,6 +67,11 @@ Mapped to CSS classes: `.wa-check-card.wa-status-ok`, `.wa-check-card.wa-status-
 
 **Font stack:** `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`
 Loaded via Google Fonts `@import` in `_inject_css()`.
+**Note (2026-09-18, perf fix):** the remote `@import` was removed — it is a
+render-blocking round-trip re-fetched on every Streamlit rerun since the
+style block is re-injected per interaction. Stack now degrades to the native
+OS UI font. Re-add a self-hosted `static/inter.woff2` if pixel-exact Inter
+is required.
 
 **Scale (tight range for data-dense dashboard):**
 
