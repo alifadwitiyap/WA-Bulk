@@ -20,3 +20,5 @@ venv/
 .planning/
 graphify-out/
 graphify_out/
+agents/
+.omh/
