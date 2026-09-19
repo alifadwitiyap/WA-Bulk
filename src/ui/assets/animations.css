@@ -1,6 +1,46 @@
-/* src/ui/assets/animations.css */
+/* src/ui/assets/animations.css - Full design system */
 
-/* Global fade-in on page load */
+/* --- DESIGN SYSTEM TOKENS --- */
+:root {
+  /* Colors - Navy professional + paid green */
+  --color-primary: #1E3A5F;
+  --color-on-primary: #FFFFFF;
+  --color-secondary: #2563EB;
+  --color-on-secondary: #FFFFFF;
+  --color-accent: #059669;
+  --color-on-accent: #000000;
+  --color-background: #F8FAFC;
+  --color-foreground: #0F172A;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #0F172A;
+  --color-muted: #F1F3F5;
+  --color-muted-foreground: #475569;
+  --color-border: #E4E7EB;
+  --color-destructive: #DC2626;
+  --color-on-destructive: #FFFFFF;
+  --color-ring: #1E3A5F;
+  
+  /* Spacing (dense dashboard) */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  
+  /* Typography */
+  --font-heading: 'Fira Sans', sans-serif;
+  --font-body: 'Fira Sans', sans-serif;
+  --font-mono: 'Fira Code', monospace;
+  
+  /* Animation */
+  --transition-fast: 150ms;
+  --transition-normal: 250ms;
+}
+
+/* --- FONTS --- */
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap');
+
+/* --- GLOBAL FADE-IN --- */
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
@@ -10,31 +50,31 @@
   animation: fadeIn 0.5s ease-out;
 }
 
-/* Button hover effects */
+/* --- BUTTON HOVER --- */
 button[kind="primary"] {
-  transition: background-color 0.2s, transform 0.1s;
+  transition: background-color var(--transition-fast), transform var(--transition-fast);
 }
 
 button[kind="primary"]:hover {
   transform: scale(1.02);
 }
 
-/* Custom progress bar styling */
+/* --- PROGRESS BAR --- */
 .progress-bar-container {
-  background-color: #f3f4f6;
+  background-color: var(--color-muted);
   border-radius: 8px;
   overflow: hidden;
   height: 12px;
 }
 
 .progress-bar-fill {
-  background: linear-gradient(90deg, #3b82f6, #1d4ed8);
+  background: linear-gradient(90deg, var(--color-accent), var(--color-primary));
   height: 100%;
   border-radius: 8px;
-  transition: width 0.3s ease-out;
+  transition: width var(--transition-normal);
 }
 
-/* Status badge hover */
+/* --- STATUS BADGE --- */
 .status-badge {
   display: inline-block;
   padding: 4px 8px;
@@ -46,4 +86,37 @@ button[kind="primary"]:hover {
 .status-badge:hover {
   filter: brightness(1.1);
   transform: scale(1.05);
+}
+
+/* --- ACCESSIBILITY --- */
+:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* --- BASE TYPOGRAPHY --- */
+.stApp {
+  font-family: var(--font-body);
+}
+
+.stMarkdown h1 {
+  font-family: var(--font-heading);
+  font-weight: 700;
+}
+
+.stMarkdown h2 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+
+.st-codeBlock, pre {
+  font-family: var(--font-mono);
 }
