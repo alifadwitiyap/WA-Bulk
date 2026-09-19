@@ -16,6 +16,14 @@ def main():
     settings = load_settings()
     setup_logging(log_level=settings.log_level, log_file="logs/app.log")
 
+    # Inject CSS styles for animations
+    try:
+        with open("src/ui/assets/animations.css", "r", encoding="utf-8") as f:
+            css = f.read()
+        st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+    except FileNotFoundError:
+        pass
+
     set_up_page()
     page = render_sidebar()
 

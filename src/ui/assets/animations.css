@@ -1,0 +1,49 @@
+/* src/ui/assets/animations.css */
+
+/* Global fade-in on page load */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.stApp > div {
+  animation: fadeIn 0.5s ease-out;
+}
+
+/* Button hover effects */
+button[kind="primary"] {
+  transition: background-color 0.2s, transform 0.1s;
+}
+
+button[kind="primary"]:hover {
+  transform: scale(1.02);
+}
+
+/* Custom progress bar styling */
+.progress-bar-container {
+  background-color: #f3f4f6;
+  border-radius: 8px;
+  overflow: hidden;
+  height: 12px;
+}
+
+.progress-bar-fill {
+  background: linear-gradient(90deg, #3b82f6, #1d4ed8);
+  height: 100%;
+  border-radius: 8px;
+  transition: width 0.3s ease-out;
+}
+
+/* Status badge hover */
+.status-badge {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.status-badge:hover {
+  filter: brightness(1.1);
+  transform: scale(1.05);
+}
