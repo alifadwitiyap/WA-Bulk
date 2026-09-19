@@ -120,3 +120,34 @@ button[kind="primary"]:hover {
 .st-codeBlock, pre {
   font-family: var(--font-mono);
 }
+
+/* --- DESKTOP OPTIMIZATIONS --- */
+/* Wider container for desktop screens */
+@media (min-width: 1440px) {
+  .stApp {
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+}
+
+/* --- DARK MODE SUPPORT --- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background: #0F172A;
+    --color-foreground: #F8FAFC;
+    --color-card: #1E293B;
+    --color-card-foreground: #F8FAFC;
+    --color-muted: #334155;
+    --color-muted-foreground: #94A3B8;
+    --color-border: #475569;
+  }
+  
+  .stApp {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+  
+  .stMarkdown {
+    color: var(--color-foreground);
+  }
+}
