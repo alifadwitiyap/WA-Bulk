@@ -101,6 +101,8 @@ class Worker:
         self.battery = battery
         self._stop = threading.Event()
         self._kill_switch = False
+        # Thread-safe lock for shared state access
+        self._lock = threading.Lock()
 
     def set_kill_switch(self, enabled: bool) -> None:
         self._kill_switch = enabled

@@ -37,6 +37,8 @@ def main():
     # Poin 5: footer kecil global di semua halaman
     import streamlit as st
 
+    # Note: Streamlit's st.markdown sanitizes HTML by default.
+    # The footer uses safe inline CSS and entity-encoded characters.
     st.markdown(
         """<div style="text-align:center; padding:18px 0 6px 0; color:#94A3B8; font-size:12px; border-top:1px solid #334155; margin-top:24px; font-family:'Inter',sans-serif; letter-spacing:0.01em;">
         Built 4 Life <span style="color:#DC2626;">&#9829;</span> &mdash; From real life needs to real life solutions.

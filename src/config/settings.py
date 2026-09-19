@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     app_timezone: str = "Asia/Jakarta"
     database_url: str = "sqlite:///data/wa_bulk.db"
     log_level: str = "INFO"
+    # DB Pool settings for SQLite/PostgreSQL
+    db_pool_size: int = 5
+    db_pool_max_overflow: int = 10
+    db_pool_timeout: int = 30
+    db_pool_recycle: int = 3600
 
     # OpenWA — real container at 2785, session wa-blast-test
     openwa_base_url: str = "http://localhost:2785"
