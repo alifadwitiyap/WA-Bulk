@@ -193,6 +193,17 @@ Buka http://localhost:8501 → **Setup** (ikon 🧭):
 
 > Alternatif manual: edit `.env` → `docker restart wa-bulk`
 
+### Setup Webhook (development)
+
+Docker compose sudah map port 8502 ke host. Script helper bisa cek apakah konfigurasi webhook sudah benar:
+
+```bash
+cd WA-Bulk
+./scripts/webhook-setup.sh
+```
+
+Script akan print apakah `WEBHOOK_PUBLIC_URL` di `.env` cocok dengan akses dari container OpenWA.
+
 ### Alur pakai sehari-hari
 
 1. Siapkan Excel/CSV kolom: `nama`, `phone`, `message`, (opsional) `send_at`
