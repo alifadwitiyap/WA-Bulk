@@ -381,6 +381,21 @@ div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"][style
 }
 .wa-sidebar-btn:hover { background: var(--wa-muted); }
 
+/* ── Entrance Animation & Focus Ring ── */
+/* ponytail: scoped to .wa-fade-in instead of `.stApp > div` — Streamlit
+   rebuilds the DOM on every interaction, so a bare descendant selector
+   replays a 0.5s fade on each click. Opt in per element instead. */
+@keyframes wa-fade-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+.wa-fade-in { animation: wa-fade-in 0.5s ease-out; }
+
+:focus-visible {
+    outline: 2px solid var(--wa-ring);
+    outline-offset: 2px;
+}
+
 /* ── Reduced Motion ── */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
