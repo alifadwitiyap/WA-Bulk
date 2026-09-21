@@ -6,9 +6,9 @@ from src.repositories.repositories import ConfigRepository
 
 
 def load_effective_settings(session=None) -> Settings:
-    """Load Settings from .env then override with AppConfig DB values if present.
+    """Load Settings from .env, then override with AppConfig DB values if present.
 
-    Why: allow Dashboard Settings > OpenWA Connection to save token/session without
+    Lets Dashboard Settings > OpenWA Connection save token/session without
     editing .env manually. DB values win over .env.
     """
     s = load_settings()

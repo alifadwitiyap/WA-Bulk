@@ -1,5 +1,5 @@
-"""Worker & scheduler (E6) — polls due recipients, sends via OpenWA with guard,
-records attempts, and handles restart recovery (Section 11).
+"""Worker & scheduler — polls due recipients, sends via OpenWA with guard,
+records attempts, and handles restart recovery.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def _attach_wh_reloader(settings: Settings, session_factory) -> Settings:
     """Attach a ``_reload_wh_from_db`` method to ``settings`` so the working
     hours helpers can pick up the latest AppConfig rows on every guard check.
 
-    Why: ``eff_settings`` is a frozen snapshot of AppConfig captured at worker
+    ``eff_settings`` is a frozen snapshot of AppConfig captured at worker
     boot via ``load_effective_settings``. If the user edits the window via the
     Settings page after the worker boots, the snapshot stays stale and
     ``is_within_working_hours`` keeps evaluating against the old window. By
@@ -355,7 +355,7 @@ class Scheduler:
 
                 self.worker.run_once(session)
                 self.last_poll_at = time.time()
-            except Exception:  # noqa: BLE001 - keep worker alive (Section 13)
+            except Exception:  # noqa: BLE001 - keep worker alive
                 logger.exception("worker cycle failed; continuing")
             finally:
                 session.close()
@@ -363,7 +363,7 @@ class Scheduler:
 
 
 class RecoveryService:
-    """Restart recovery (E6.T3): requeue due items, reconcile stuck 'sending'."""
+    """Restart recovery: requeue due items, reconcile stuck 'sending'."""
 
     def __init__(self, settings: Settings, client: OpenWAClient, session_factory=None):
         self.settings = _attach_wh_reloader(settings, session_factory)

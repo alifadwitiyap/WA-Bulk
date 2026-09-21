@@ -1,6 +1,6 @@
 """Application settings loaded from environment variables (.env).
 
-Why: single source of truth for runtime configuration, per Project.md Section 14.
+Single source of truth for runtime configuration.
 Secrets (token, webhook secret) are read from env only and never hardcoded.
 """
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """SQLAlchemy ORM models (Job, RecipientMessage, SendAttempt, WebhookEvent, AppConfig, AuditLog).
 
-Why: persistence per Project.md Section 8/9. Uses UTC timestamps, generic types
-(VARCHAR, DATETIME, TEXT, INTEGER) so the schema is PostgreSQL-ready (Section 7).
+Uses UTC timestamps and generic types (VARCHAR, DATETIME, TEXT, INTEGER)
+so the schema is PostgreSQL-ready.
 """
 from __future__ import annotations
 

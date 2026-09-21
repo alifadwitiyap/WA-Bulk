@@ -1,6 +1,6 @@
-"""Working-hours logic (E11.T3).
+"""Working-hours logic.
 
-Why: restrict sending to configured active hours/days; schedules respect the window
+restrict sending to configured active hours/days; schedules respect the window
 (Section 10 F4). Default is 24/7 (enabled=False).
 """
 from __future__ import annotations
@@ -12,9 +12,7 @@ from src.config.settings import Settings
 
 
 def _resolve_wh_params(settings: Settings) -> tuple[str, str, list[str]]:
-    """Return (start, end, days) using DB overrides if present on the settings.
-
-    Why: the worker boots with an ``eff_settings`` snapshot of AppConfig. If the
+    """Return (start, end, days) using DB overrides if present on the settings. the worker boots with an ``eff_settings`` snapshot of AppConfig. If the
     Settings page edits start/end/days after the worker boots, the snapshot is
     stale and the guard would keep using the old window. ``Settings`` carries
     the DB-merged values from ``load_effective_settings`` AT BOOT only, so the

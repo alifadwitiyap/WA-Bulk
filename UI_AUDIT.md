@@ -164,9 +164,9 @@ from served HTML; `pytest` — **104 passed** (no regression).
 Regression budget: app-shell TTFB ≤ baseline × 1.5 (6.2ms) — observed 3.5ms,
 well inside. Gate: `pytest tests/` (104) + `curl` health (HTTP 200).
 
-## Adversarial QA (2026-09-18, ulw-qa + Comet CDP)
+## Adversarial QA (2026-09-18)
 
-Method: Comet browser driven via CDP (`qa_screenshots.py`), all 7 sidebar
+Method: browser driven via CDP (`qa_screenshots.py`), all 7 sidebar
 pages navigated, captured at 1440×900, plus DOM probes (computed styles,
 regression flags) and per-element CSS assertion.
 

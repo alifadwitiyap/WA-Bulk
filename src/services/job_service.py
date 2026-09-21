@@ -1,4 +1,4 @@
-"""Job creation & lifecycle service (E4.T3, E6.T4).
+"""Job creation & lifecycle service.
 
 Business logic for creating jobs from validated rows, and for pause/resume/cancel
 transitions. Uses repositories — never touches the DB directly.
@@ -173,7 +173,7 @@ class JobService:
         return job
 
     def retry_recipient(self, recipient: RecipientMessage) -> RecipientMessage:
-        """Explicit user-initiated retry of a failed recipient (E10.T2)."""
+        """Explicit user-initiated retry of a failed recipient."""
         recipient.status = RecipientStatus.QUEUED.value
         recipient.attempt_count = 0
         recipient.updated_at = utcnow()

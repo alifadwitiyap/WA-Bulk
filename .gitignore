@@ -23,3 +23,6 @@ graphify_out/
 agents/
 .omh/
 .hermes/
+
+# agent-generated artifacts: kept local, not published
+.agent-artifacts/

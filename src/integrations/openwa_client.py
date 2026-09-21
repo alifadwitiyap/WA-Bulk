@@ -1,6 +1,6 @@
-"""OpenWA client adapter — REAL SPEC (verified 2026-08-30 against OpenWA v0.23+).
+"""OpenWA client adapter (verified against OpenWA v0.23+).
 
-Why: abstraction so OpenWA endpoint details don't leak into business logic.
+Abstracts OpenWA endpoint details away from business logic.
 Verified endpoints (from /api/docs-json):
   - Health: GET /api/health
   - Session: GET /api/sessions/{sessionId}  (status ready)
@@ -178,7 +178,7 @@ class OpenWAClient:
     ) -> tuple[bool, str]:
         """Auto-start the OpenWA session and auto-retry if it needs a scan.
 
-        Why: OpenWA sessions can get stuck in 'created'/'opening'/'scanQR'
+        OpenWA sessions can get stuck in 'created'/'opening'/'scanQR'
         status after a container restart or network blip. When health is down
         but the server is up, we POST /start to try to recover without user
         intervention. If the session requires a fresh QR scan, the caller
@@ -244,7 +244,7 @@ class OpenWAClient:
         """Resolve phone_number (628...) to chatId for send.
 
         Uses /contacts/check/{number} — if whatsappId exists, use it (covers @lid),
-        otherwise fall back to phone@c.us. Why: OpenWA now uses LID for many numbers.
+        otherwise fall back to phone@c.us. OpenWA now uses LID for many numbers.
         Mock servers are skipped.
         """
         if not self._session_id or "127.0.0.1:8001" in self._base_url or "127.0.0.1:8002" in self._base_url:

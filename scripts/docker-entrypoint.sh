@@ -2,7 +2,7 @@
 set -e
 
 # WA-Bulk docker entrypoint: start webhook + worker in background, streamlit in foreground.
-# Why: satu container, 3 proses — paling simpel tanpa supervisord.
+# Satu container, 3 proses — paling simpel tanpa supervisord.
 
 echo "[entrypoint] Starting WA-Bulk..."
 

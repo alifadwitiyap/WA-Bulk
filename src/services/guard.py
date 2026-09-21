@@ -1,8 +1,6 @@
-"""Responsible Sending Guard (E7).
+"""Responsible sending guard: rate limiting, jitter, batch size, failure cooldown, kill switch.
 
-Why: operational control, NOT a bypass of Meta/WhatsApp protections (Section 5).
-Provides rate limiting (sliding window), randomized delay/jitter, batch size,
-consecutive-failure cooldown, and a global kill switch.
+Operational control, not a bypass of Meta/WhatsApp protections.
 """
 from __future__ import annotations
 
@@ -100,7 +98,7 @@ class SendingGuard:
     def _get_working_hours_enabled_from_db(self) -> bool | None:
         """Read working_hours_enabled from AppConfig table. None if no row.
 
-        Why: Settings page can flip WH without worker restart. Returns None when
+        Settings page can flip WH without worker restart. Returns None when
         the row is missing so callers can fall back to env-based Settings.
         """
         if self._session_factory is None:
@@ -147,7 +145,7 @@ class SendingGuard:
 
 
 class BatteryCounter:
-    """Tracks consecutive failures per job for cooldown (E7.T3)."""
+    """Tracks consecutive failures per job for cooldown."""
 
     def __init__(self, cooldown_threshold: int, cooldown_seconds: int):
         self.threshold = cooldown_threshold

@@ -266,7 +266,7 @@ Cakupan: guard enforcement, idempotency, parser/validator, phone normalization, 
 | `docs/architecture.md` | Diagram komponen, data flow, skema DB (6 tabel) |
 | `docs/openwa_integration.md` | Mapping endpoint OpenWA yang dipakai |
 | `docs/runbook.md` | Operasional harian: backup, recovery, troubleshooting |
-| `BREAKDOWN.md` | 13 epic + troubleshooting Docker (Section 8) |
+| `docs/runbook.md` | Operasional harian: backup, recovery, troubleshooting Docker |
 | `DESIGN.md` / `design-system/wa-bulk/MASTER.md` | Design tokens, aturan UI |
 | `UI_AUDIT.md` | Audit aksesibilitas (WCAG AA) |
 
@@ -279,7 +279,7 @@ Cakupan: guard enforcement, idempotency, parser/validator, phone normalization, 
 | Dashboard badge "OpenWA down" | Cek container OpenWA jalan; `curl http://localhost:2785` |
 | Job stuck `queued` | Buka **Scheduler**: worker jalan? Guard cooldown aktif? `docker logs wa-bulk` |
 | Session disconnect | `POST http://localhost:2785/api/sessions/<ID>/start` (Bearer token) → `docker restart wa-bulk` |
-| Port bentrok (8501/8502/2785) | Lihat `BREAKDOWN.md` Section 8 |
+| Port bentrok (8501/8502/2785) | Lihat `docs/runbook.md` |
 | Webhook status tidak update | Cek `WEBHOOK_PUBLIC_URL` reachable dari container OpenWA; `GET :8502/health` |
 | Nomor ditandai invalid | Format nomor divalidasi saat upload; cek kode negara |
 

@@ -1,4 +1,4 @@
-"""Status enums and state machines per Project.md Section 9."""
+"""Status enums and state machines."""
 from __future__ import annotations
 
 import enum
@@ -34,7 +34,7 @@ class RecipientStatus(str, enum.Enum):
     UNKNOWN = "unknown"  # result uncertain (timeout), pending reconciliation
 
 
-# Terminal recipient statuses: never re-sent automatically (Section 9 / 11).
+# Terminal recipient statuses: never re-sent automatically.
 TERMINAL_RECIPIENT_STATUSES: frozenset[RecipientStatus] = frozenset(
     {
         RecipientStatus.SENT,

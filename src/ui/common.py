@@ -1,4 +1,4 @@
-"""Streamlit UI navigation & shared styling (E4.T4).
+"""Streamlit UI navigation & shared styling.
 
 Modern sidebar + header, branding, health indicators, custom CSS.
 """
@@ -34,7 +34,7 @@ def _inject_css() -> None:
     st.markdown(
         """
 <style>
-/* ponytail: Inter font is fetched by the browser on first paint only when
+/* Inter font is fetched by the browser on first paint only when
    the CSS @import resolves; dropping the remote @import removes a
    render-blocking network round-trip from every Streamlit rerun (the style
    block is re-injected on each interaction). The stack below degrades to the
@@ -382,7 +382,7 @@ div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"][style
 .wa-sidebar-btn:hover { background: var(--wa-muted); }
 
 /* ── Entrance Animation & Focus Ring ── */
-/* ponytail: scoped to .wa-fade-in instead of `.stApp > div` — Streamlit
+/* scoped to .wa-fade-in instead of `.stApp > div` — Streamlit
    rebuilds the DOM on every interaction, so a bare descendant selector
    replays a 0.5s fade on each click. Opt in per element instead. */
 @keyframes wa-fade-in {
@@ -882,7 +882,7 @@ def render_sidebar() -> str:
         with col_b:
             st.markdown(
                 "<button class='wa-sidebar-btn' aria-label='Buka docs/runbook' "
-                "onclick=\"alert('Lihat docs/runbook.md di D:\\\\project\\\\WA-Bulk')\">📖</button>",
+                "onclick=\"alert('Lihat docs/runbook.md di folder proyek WA-Bulk')\">📖</button>",
                 unsafe_allow_html=True,
             )
 
@@ -890,8 +890,7 @@ def render_sidebar() -> str:
         # global footer in app.py. The "Alur" caption above carries the
         # only sidebar-specific text. Keeping the brand mark in one place
         # avoids the "built 4 life 🫶✨🚀" rendering twice on every page.
-
-    return st.session_state.nav_page
+        return st.session_state.nav_page
 
 
 def render_page_header(title: str, subtitle: str = "", icon: str = "") -> None:

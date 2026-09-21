@@ -1,4 +1,4 @@
-"""Dashboard pages: Jobs list, Job Detail, Scheduler monitor (E10) — polished."""
+"""Dashboard pages: Jobs list, Job Detail, Scheduler monitor — polished."""
 from __future__ import annotations
 
 import pandas as pd

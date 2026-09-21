@@ -1,4 +1,4 @@
-"""Settings page & Audit Log page (E11) — polished with tabs."""
+"""Settings page & Audit Log page — polished with tabs."""
 from __future__ import annotations
 
 import pandas as pd

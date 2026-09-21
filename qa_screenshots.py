@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""WA-Bulk visual QA via Comet CDP. Captures each sidebar page at 1440px."""
+"""WA-Bulk visual QA via CDP. Captures each sidebar page at 1440px."""
 import json, urllib.request, time, base64, socket, struct, os, sys
 
 OUT = r"D:/project/WA-Bulk/qa_screens"

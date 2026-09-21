@@ -1,4 +1,4 @@
-"""Upload & Create Job page (E4.T1-T3) — polished."""
+"""Upload & Create Job page — polished."""
 from __future__ import annotations
 
 import streamlit as st

@@ -1,4 +1,4 @@
-"""send_at parsing & validation (E3.T3).
+"""send_at parsing & validation.
 
 Handles ISO 8601, common "YYYY-MM-DD HH:MM", and Excel serial dates. Converts to
 timezone-aware UTC for storage (Section 13: store UTC).

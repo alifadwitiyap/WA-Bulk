@@ -1,4 +1,4 @@
-"""Validation & normalization orchestrator (E3.T2-T5).
+"""Validation & normalization orchestrator.
 
 Turns parsed raw rows into normalized recipient records with a validation summary,
 error report, and deduplication.

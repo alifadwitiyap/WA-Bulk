@@ -1,7 +1,7 @@
 """Database engine, session factory, and schema bootstrap.
 
-Why: single DB access point. Enables SQLite WAL for concurrent reader/writer
-(Streamlit dashboard + worker process) per Section 7.
+single DB access point. Enables SQLite WAL for concurrent reader/writer
+(Streamlit dashboard + worker process).
 """
 from __future__ import annotations
 

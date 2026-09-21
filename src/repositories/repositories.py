@@ -1,4 +1,4 @@
-"""Repository layer — all DB access goes through here (Section 13: business logic
+"""Repository layer — all DB access goes through here (business logic
 must not touch the DB directly). Each repository uses a dependency-injected session.
 """
 from __future__ import annotations

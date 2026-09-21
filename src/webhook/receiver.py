@@ -1,4 +1,4 @@
-"""Webhook receiver & event reconciliation (E9).
+"""Webhook receiver & event reconciliation.
 
 Persists raw events (redacted), maps them to recipients via provider_message_id,
 applies idempotent status updates, and reconciles stuck 'sending' records.
@@ -45,7 +45,7 @@ _EVENT_STATUS_MAP = {
 _SENSITIVE_KEYS = {"message", "text", "body", "content"}
 
 # Allowed forward transitions for webhook even though SENT/DELIVERED are "terminal".
-# Why: sent -> delivered -> read is a natural progression (Project.md Section 9 / 10 F6).
+# sent -> delivered -> read is a natural progression.
 _WEBHOOK_FORWARD = {
     RecipientStatus.SENT.value: {RecipientStatus.DELIVERED.value, RecipientStatus.READ.value, RecipientStatus.FAILED.value},
     RecipientStatus.DELIVERED.value: {RecipientStatus.READ.value, RecipientStatus.FAILED.value},
@@ -189,7 +189,7 @@ class WebhookService:
 
 
 class ReconciliationService:
-    """Periodically fetch status for 'sending'/'unknown' recipients (E9.T3)."""
+    """Periodically fetch status for 'sending'/'unknown' recipients."""
 
     def __init__(self, session: Session, settings: Settings, client):
         self.session = session

@@ -1,7 +1,7 @@
 # DESIGN.md — WA-Bulk UI Design System
 
 > Source of truth untuk visual overhaul. Replaces `design-system/wa-bulk/MASTER.md` (stale light-theme template).
-> Generated: 2026-09-18. Research: Comet + Kimi K3 (`docs/ui-research-kimi-k3.md`). Audit: codebase scan commit `5ade570`.
+> Last updated: 2026-09-18. Palette and contrast pairs verified against commit `5ade570`.
 
 ---
 
@@ -10,7 +10,7 @@
 **Taste direction:** Operational dashboard, dark-first, calm UI.
 Single internal user managing WhatsApp bulk sends. High data density, fast scanning, long sessions. Not a landing page. Not editorial.
 
-**References (from Kimi K3 research):**
+**References:**
 - Surface elevation via color luminance steps, not box-shadow (dark mode shadow invisible)
 - Semantic tokens over named colors
 - Border-subtle as separator, not heavy grid lines

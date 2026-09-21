@@ -77,4 +77,4 @@ docker logs wa-bulk --tail 30
 Write-Host ""
 Ok "Selesai. Buka http://localhost:8501"
 Write-Host "  Jika health False: curl -X POST -H Authorization: Bearer TOKEN http://localhost:2785/api/sessions/ID/start" -ForegroundColor Cyan
-Write-Host "  Panduan: BREAKDOWN.md Section 8 dan README.md Opsi A" -ForegroundColor Cyan
+Write-Host "  Panduan: docs/runbook.md dan README.md Opsi 1" -ForegroundColor Cyan

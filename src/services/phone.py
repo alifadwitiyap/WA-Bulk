@@ -1,6 +1,6 @@
-"""Phone number normalization & validation (E3.T2).
+"""Phone number normalization & validation.
 
-Why: WhatsApp requires E.164; Indonesian numbers are normalized to 62-prefix.
+WhatsApp requires E.164; Indonesian numbers are normalized to 62-prefix.
 """
 from __future__ import annotations
 

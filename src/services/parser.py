@@ -1,6 +1,6 @@
-"""Excel/CSV file parser (E3.T1).
+"""Excel/CSV file parser.
 
-Why: read .xlsx (openpyxl) and .csv (pandas) into raw dict rows, tolerating basic
+Reads .xlsx (openpyxl) and .csv (pandas) into raw dict rows, tolerating basic
 encoding/header differences.
 """
 from __future__ import annotations

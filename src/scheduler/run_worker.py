@@ -47,7 +47,7 @@ def main() -> None:
     worker = Worker(eff_settings, client, guard, battery, session_factory=session_factory)
     scheduler = Scheduler(eff_settings, session_factory, worker)
 
-    # Recovery on startup (Section 11).
+    # Recovery on startup.
     session = session_factory()
     try:
         RecoveryService(eff_settings, client, session_factory=session_factory).run(session)

@@ -1,6 +1,6 @@
 """Regression tests for the 2026-09-05 working-hours hot-reload bug.
 
-Why: previously the worker captured an `eff_settings` snapshot at boot.
+Previously the worker captured an `eff_settings` snapshot at boot.
 ``is_within_working_hours`` used ``settings.working_hours_start`` /
 ``settings.working_hours_end`` / ``settings.working_days_list`` from that
 snapshot — even when the user edited the window via the Settings page after

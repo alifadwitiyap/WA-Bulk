@@ -1,6 +1,6 @@
 """Idempotency & concurrency helpers per Project.md Section 9.
 
-Why: restart safety — a worker must not double-send a recipient after a crash,
+restart safety — a worker must not double-send a recipient after a crash,
 timeout, or late webhook. Idempotency keys are stable per (job, phone, message, send_at).
 """
 from __future__ import annotations
