@@ -22,3 +22,4 @@ graphify-out/
 graphify_out/
 agents/
 .omh/
+.hermes/
