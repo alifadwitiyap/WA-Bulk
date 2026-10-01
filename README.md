@@ -97,21 +97,52 @@ Database: SQLite WAL, 6 tabel (job, recipient, send_attempt, app_config, audit).
 - [Docker](https://www.docker.com/) + Docker Compose (termudah), **atau** Python 3.10+ tanpa Docker
 - Container **OpenWA** jalan di `http://localhost:2785` (scan QR sekali untuk login WA)
 
-### Opsi 1 — Docker sekali klik (recommended)
+### Opsi 1 — Installer sekali jalan (recommended, VPS Windows)
+
+```powershell
+git clone --recurse-submodules https://github.com/alifadwitiyap/WA-Bulk.git
+cd WA-Bulk
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+```
+
+Installer akan (semua otomatis):
+
+1. Cek prasyarat (Docker + git)
+2. Ambil **OpenWA** (submodule) — clone `--recurse-submodules` atau otomatis oleh installer
+3. Buat `.env` dari template
+4. Set engine OpenWA ke **Baileys** + batas RAM `1200m` (hemat ~750 MB vs Chromium)
+5. Build image, jalankan **OpenWA** (`:2785`) lalu **WA-Bulk** (`:8501` + webhook `:8502`)
+6. Tunggu keduanya sehat + verifikasi
+
+Opsi installer:
+
+```powershell
+.\scripts\install.ps1 -OpenwaMemLimit 1500m   # batas RAM lain
+.\scripts\install.ps1 -SkipOpenwa             # OpenWA di mesin lain
+.\scripts\install.ps1 -NoBuild                # pakai image yang sudah ada
+```
+
+**Setelah installer selesai, 2 langkah manual (sekali saja):**
+
+1. **Scan QR:** http://localhost:2785 → Sessions → scan (HP: WhatsApp → Linked Devices → Link a Device)
+2. **Isi kredensial:** http://localhost:8501 → menu **Setup** → isi Token + Session ID
+
+> ⚠️ Sudah pakai OpenWA sebelumnya (Chromium)? Ganti ke Baileys berarti **auth dir baru** → wajib scan QR ulang sekali.
+
+**Perintah harian:**
+
+```powershell
+.\scripts\up.ps1      # start semua
+.\scripts\down.ps1    # stop (data tetap)
+docker logs wa-bulk -f
+```
+
+### Opsi 1b — Docker sekali klik (sudah punya OpenWA)
 
 ```powershell
 cd WA-Bulk
-.\scripts\up.ps1
-# atau
-.\scripts\setup.ps1   # juga auto-start OpenWA jika ada
+.\scripts\setup.ps1   # build & start WA-Bulk, auto-start OpenWA jika ada
 ```
-
-`up.ps1` akan: start **OpenWA** (`:2785`) → build & start **WA-Bulk** (`:8501` + webhook `:8502`) → cek health.
-
-Buka:
-
-- **WA-Bulk:** http://localhost:8501 → menu **Setup** (paling atas)
-- **OpenWA:** http://localhost:2785 (scan QR pertama kali)
 
 **Stop:**
 
