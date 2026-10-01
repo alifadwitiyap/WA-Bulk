@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, union_all, update
 from sqlalchemy.orm import Session
 
 from src.domain.models import (
@@ -105,6 +105,15 @@ class RecipientRepository:
         Defense-in-depth: a job in a non-active state (paused/cancelled/blocked)
         must never produce due recipients, even if its recipients are still
         marked `queued` from before the pause. See WA-Bulk Guard Bypass 2026-09-03.
+
+        Performance: the naive `status IN ('queued','scheduled')` form spans two
+        index ranges, so SQLite cannot satisfy `ORDER BY send_at, id` from
+        ix_recipient_status_send_at and falls back to a TEMP B-TREE sort over
+        *every* eligible row. That cost grows with queue depth (the normal state
+        right after a large upload) and was the measured hot path in the worker
+        poll loop. We instead run one index-ordered branch per status, cap each
+        at batch_size, and merge — equivalent to the global top-N because a
+        recipient holds exactly one status, but without the full-queue sort.
         """
         from src.domain.enums import JobStatus
 
@@ -113,15 +122,26 @@ class RecipientRepository:
             JobStatus.RUNNING.value,
             JobStatus.DRAFT.value,
         ]
-        stmt = (
-            select(RecipientMessage)
+        due_statuses = ["queued", "scheduled"]
+
+        branches = [
+            select(RecipientMessage.id.label("id"), RecipientMessage.send_at.label("send_at"))
             .join(Job, RecipientMessage.job_id == Job.id)
             .where(
-                RecipientMessage.status.in_(["queued", "scheduled"]),
+                RecipientMessage.status == status,
                 Job.status.in_(active_job_statuses),
                 (RecipientMessage.send_at <= now) | (RecipientMessage.send_at.is_(None)),
             )
             .order_by(RecipientMessage.send_at.asc().nullsfirst(), RecipientMessage.id.asc())
+            .limit(batch_size)
+            .subquery()
+            for status in due_statuses
+        ]
+        merged = union_all(*[select(b.c.id, b.c.send_at) for b in branches]).subquery()
+        stmt = (
+            select(RecipientMessage)
+            .join(merged, RecipientMessage.id == merged.c.id)
+            .order_by(merged.c.send_at.asc().nullsfirst(), merged.c.id.asc())
             .limit(batch_size)
         )
         return list(self.session.scalars(stmt))
