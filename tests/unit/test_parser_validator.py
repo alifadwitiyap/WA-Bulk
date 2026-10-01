@@ -133,6 +133,8 @@ def test_validator_scheduled_vs_adhoc(settings):
 # through the dedup logic. The validator now flags this as a soft warning
 # so the user can decide to merge or drop. Rows remain valid (different
 # messages to the same number is legitimate for multi-template campaigns).
+# The warning is surfaced via `summary.warnings` — NOT `summary.errors` —
+# so it never inflates invalid_count or poisons the job's final status.
 def test_validator_phone_dedup_warning(settings):
     parsed = parse_file(
         "t.csv",
@@ -146,8 +148,9 @@ def test_validator_phone_dedup_warning(settings):
     )
     summary = ImportValidator(settings).validate(parsed)
     assert summary.valid_count == 2  # both rows valid
-    assert summary.invalid_count == 1  # one warning issued
-    assert any("juga ada di baris" in e.reason for e in summary.errors)
+    assert summary.invalid_count == 0  # a soft warning is not a hard error
+    assert len(summary.warnings) == 1
+    assert any("juga ada di baris" in e.reason for e in summary.warnings)
 
 
 # WA-Bulk Issue #11: empty CSV should produce a friendly Indonesian

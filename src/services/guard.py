@@ -79,6 +79,56 @@ class SendingGuard:
             settings.max_messages_per_day,
         )
         self._rng = random.SystemRandom()
+        self._last_reload = 0.0
+        self._reload_interval = 5.0  # seconds; avoids a DB read per recipient
+        self._lock = threading.Lock()
+
+    # --- hot-reload of guard knobs -------------------------------------
+    def _reload_from_db(self) -> None:
+        """Re-read guard/rate-limit knobs from AppConfig (throttled).
+
+        The Settings page writes these to the DB, but the worker boots with an
+        env snapshot and would otherwise never see the change. Called from the
+        worker loop so edits take effect without a restart.
+        """
+        if self._session_factory is None:
+            return
+        now = time.time()
+        if now - self._last_reload < self._reload_interval:
+            return
+        self._last_reload = now
+        session = self._session_factory()
+        try:
+            from src.repositories.repositories import ConfigRepository
+
+            cfg = ConfigRepository(session)
+            int_fields = (
+                "max_messages_per_minute",
+                "max_messages_per_hour",
+                "max_messages_per_day",
+                "min_delay_seconds",
+                "max_delay_seconds",
+                "batch_size",
+                "cooldown_after_consecutive_failures",
+                "cooldown_seconds",
+                "max_retries",
+                "retry_backoff_seconds",
+            )
+            for field in int_fields:
+                row = cfg.get(field)
+                if row and row.config_value is not None and row.config_value.strip():
+                    try:
+                        setattr(self._settings, field, int(row.config_value.strip()))
+                    except (TypeError, ValueError):
+                        continue
+            # Rebuild the limiter with the fresh per-minute/hour/day caps.
+            self._limiter = RateLimiter(
+                self._settings.max_messages_per_minute,
+                self._settings.max_messages_per_hour,
+                self._settings.max_messages_per_day,
+            )
+        finally:
+            session.close()
 
     def _get_kill_switch_from_db(self) -> bool:
         """Read kill_switch_enabled from AppConfig table."""
@@ -129,10 +179,12 @@ class SendingGuard:
 
     def wait_for_slot(self) -> None:
         """Block until a send slot is available (rate limit)."""
+        self._reload_from_db()
         self._limiter.acquire()
 
     def random_delay(self) -> None:
         """Sleep a random interval within [min_delay_seconds, max_delay_seconds]."""
+        self._reload_from_db()
         lo = self._settings.min_delay_seconds
         hi = self._settings.max_delay_seconds
         if hi < lo:
@@ -141,6 +193,7 @@ class SendingGuard:
         time.sleep(delay)
 
     def batch_size(self) -> int:
+        self._reload_from_db()
         return max(1, self._settings.batch_size)
 
 

@@ -95,18 +95,26 @@ def next_working_time(
     start_str, _end_str, _days_list = _resolve_wh_params(settings)
     start = _parse_time(start_str)
 
+    # Try the current day first: if today is an active day and its window
+    # start is still ahead of `now`, the next window opens later *today*.
+    # Without this, a 07:00 wake-up for a 09:00-17:00 window would be pushed
+    # to the following day even though 09:00 today is still in the future.
+    day_abbr = local.strftime("%a").lower()
+    today_start = local.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
+    if day_abbr in _days_list and today_start >= local:
+        return today_start.astimezone(timezone.utc)
+
+    # Otherwise advance day by day (up to a week) to the next active window.
     candidate = local
-    for _ in range(8):  # look ahead up to a week
+    for _ in range(8):
+        candidate = candidate.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
+        candidate = candidate + __import__("datetime").timedelta(days=1)
+        candidate = candidate.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
         day_abbr = candidate.strftime("%a").lower()
         if day_abbr in _days_list and is_within_working_hours(
             candidate, settings, enabled=enabled
         ):
             return candidate.astimezone(timezone.utc)
-        # advance to next day's start
-        candidate = candidate.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
-        candidate = candidate + __import__("datetime").timedelta(days=1)
-        # reset to start of that day's window
-        candidate = candidate.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
 
     # Fallback: return original (should not happen with 24/7 default)
     return dt

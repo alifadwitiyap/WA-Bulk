@@ -45,7 +45,26 @@ def _apply_db_overrides(s: Settings, session) -> None:
             "working_hours_start": "working_hours_start",
             "working_hours_end": "working_hours_end",
             "working_days": "working_days",
-            "kill_switch_enabled": "kill_switch_enabled",
+            # Guard/rate-limit knobs edited on the Settings page. Applied per
+            # field via setattr so an unknown key can never abort the merge.
+            "max_messages_per_minute": "max_messages_per_minute",
+            "max_messages_per_hour": "max_messages_per_hour",
+            "max_messages_per_day": "max_messages_per_day",
+            "min_delay_seconds": "min_delay_seconds",
+            "max_delay_seconds": "max_delay_seconds",
+            "batch_size": "batch_size",
+            "cooldown_after_consecutive_failures": "cooldown_after_consecutive_failures",
+            "cooldown_seconds": "cooldown_seconds",
+            "max_retries": "max_retries",
+            "retry_backoff_seconds": "retry_backoff_seconds",
+        }
+        # Numeric guard fields are coerced with the target field's annotation so
+        # a bad DB string is skipped instead of corrupting the Settings object.
+        numeric = {
+            "max_messages_per_minute", "max_messages_per_hour", "max_messages_per_day",
+            "min_delay_seconds", "max_delay_seconds", "batch_size",
+            "cooldown_after_consecutive_failures", "cooldown_seconds",
+            "max_retries", "retry_backoff_seconds",
         }
         for attr, key in mapping.items():
             row = cfg.get(key)
@@ -53,8 +72,13 @@ def _apply_db_overrides(s: Settings, session) -> None:
                 continue
             raw = row.config_value.strip()
             # Boolean normalization for known bool fields.
-            if attr in {"working_hours_enabled", "kill_switch_enabled"}:
+            if attr in {"working_hours_enabled"}:
                 setattr(s, attr, raw.lower() in ("true", "1", "yes", "on"))
+            elif attr in numeric:
+                try:
+                    setattr(s, attr, int(raw))
+                except (TypeError, ValueError):
+                    continue
             else:
                 setattr(s, attr, raw)
     except Exception:

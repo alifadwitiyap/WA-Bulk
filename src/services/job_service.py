@@ -173,12 +173,31 @@ class JobService:
         return job
 
     def retry_recipient(self, recipient: RecipientMessage) -> RecipientMessage:
-        """Explicit user-initiated retry of a failed recipient."""
+        """Explicit user-initiated retry of a failed recipient.
+
+        If the parent job is already in a terminal state (completed /
+        completed_with_errors / cancelled) it would never be polled again, so
+        the requeued recipient would sit in `queued` forever. Reopen the job
+        and release the failed slot so the worker can actually pick it up.
+        """
+        job = self.jobs.get_by_id(recipient.job_id)
+        was_failed = recipient.status == RecipientStatus.FAILED.value
         recipient.status = RecipientStatus.QUEUED.value
         recipient.attempt_count = 0
+        recipient.last_error_category = None
+        recipient.last_error_message = None
         recipient.updated_at = utcnow()
+        if job is not None:
+            if was_failed and job.failed_count > 0:
+                job.failed_count -= 1
+            if job.status in (
+                JobStatus.COMPLETED.value,
+                JobStatus.COMPLETED_WITH_ERRORS.value,
+                JobStatus.CANCELLED.value,
+            ):
+                self.jobs.update_status(job, JobStatus.QUEUED.value)
         self.session.commit()
-        self._audit("retry_recipient", recipient.job, f"recipient_id={recipient.id}")
+        self._audit("retry_recipient", job or recipient.job, f"recipient_id={recipient.id}")
         return recipient
 
     def _audit(self, action: str, job: Job, note: str = "") -> None:

@@ -12,22 +12,19 @@ from src.config.settings import Settings
 
 
 def _parse_excel_serial(value: float) -> datetime:
-    """Convert an Excel serial date number to a datetime (naive, system TZ ignored).
+    """Convert an Excel serial date number to a naive datetime.
 
-    Excel uses 1899-12-30 as epoch, but incorrectly treats 1900 as a leap year.
-    For dates >= 1900-03-01 (serial >= 61), we add 1 day to compensate.
+    Excel's serial epoch is effectively 1899-12-30: serial 1 = 1900-01-01,
+    serial 44927 = 2023-01-01. Using that epoch already absorbs Excel's
+    incorrect 1900 leap-year treatment for all real-world dates, so no
+    additional +1 day compensation is applied (an earlier version added one
+    for serial >= 61 and shifted every date a day late).
     """
     from datetime import timedelta
 
-    base = datetime(1899, 12, 30)  # Excel epoch
+    base = datetime(1899, 12, 30)  # Excel epoch (already encodes the 1900 bug)
     try:
-        dt = base + timedelta(days=float(value))
-        # Excel leap year bug: 1900 is not a leap year but Excel thinks it is
-        # Serial 60 = 1900-02-28, Serial 61 = 1900-03-01 (should be 1900-02-29)
-        # So for serial >= 61, add 1 day
-        if float(value) >= 61:
-            dt = dt + timedelta(days=1)
-        return dt
+        return base + timedelta(days=float(value))
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(f"invalid Excel serial date: {value!r}") from exc
 

@@ -74,9 +74,23 @@ def validate_signature(body: bytes, signature: str, secret: str) -> bool:
 
 
 def redact_payload(payload: dict) -> str:
-    """Return JSON without sensitive message content."""
-    clean = {k: (v if k not in _SENSITIVE_KEYS else "[REDACTED]") for k, v in payload.items()}
-    return json.dumps(clean)
+    """Return JSON without sensitive message content (recursively).
+
+    Sensitive keys must be stripped at every depth: real OpenWA wraps the
+    message body inside a nested ``payload``/``data`` object, so a top-level
+    filter would persist the raw message text into the audit trail.
+    """
+    def _clean(obj):
+        if isinstance(obj, dict):
+            return {
+                k: ("[REDACTED]" if k in _SENSITIVE_KEYS else _clean(v))
+                for k, v in obj.items()
+            }
+        if isinstance(obj, list):
+            return [_clean(v) for v in obj]
+        return obj
+
+    return json.dumps(_clean(payload))
 
 
 class WebhookService:
@@ -116,8 +130,21 @@ class WebhookService:
             or (payload.get("data", {}).get("id") if isinstance(payload.get("data"), dict) else None)
         )
 
-        # Duplicate detection by event_id.
-        if event_id and self.events.exists(event_id):
+        # ack level may be top-level or nested inside payload/data (real shape).
+        ack_raw = payload.get("ack")
+        if ack_raw is None and inner:
+            ack_raw = inner.get("ack")
+        if ack_raw is None and isinstance(payload.get("data"), dict):
+            ack_raw = payload["data"].get("ack")
+
+        # Duplicate detection. A distinct event_id is authoritative; when the
+        # provider only sends a message id, dedup on the full (message, type,
+        # ack) tuple so sent -> delivered -> read on the SAME message are not
+        # collapsed into one event and silently dropped.
+        dedup_key = event_id
+        if dedup_key is None and provider_message_id:
+            dedup_key = f"{provider_message_id}|{event_type}|{ack_raw}"
+        if dedup_key and self.events.exists(dedup_key):
             return True
 
         # Find recipient by provider_message_id (from attempts).
@@ -130,7 +157,7 @@ class WebhookService:
                 job_id = rec.job_id if rec else None
 
         event = WebhookEvent(
-            event_id=event_id,
+            event_id=dedup_key,
             event_type=event_type,
             provider_message_id=provider_message_id,
             recipient_id=recipient_id,
@@ -144,7 +171,7 @@ class WebhookService:
         if recipient_id and event_type:
             # Handle ack levels: OpenWA sends message.ack with ack field 0..3
             et_lower = str(event_type).lower()
-            raw_ack = payload.get("ack")
+            raw_ack = ack_raw
             new_status = _EVENT_STATUS_MAP.get(et_lower)
             # refine ack: 2=delivered, 3=read, 1=sent
             if et_lower == "message.ack" and raw_ack is not None:

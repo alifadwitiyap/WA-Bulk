@@ -22,11 +22,15 @@ def test_parse_date_only():
 
 
 def test_parse_excel_serial():
-    # 2023-01-01 is serial 44927
+    # 2023-01-01 is serial 44927. The stored value is UTC, so assert the
+    # *local* (Asia/Jakarta) date — that is what the user typed in Excel.
+    # (An earlier version of this test asserted the UTC year and only passed
+    # because the parser had an off-by-one that cancelled the TZ shift.)
+    import zoneinfo
+
     dt = parse_send_at(44927)
-    assert dt.year == 2023
-    assert dt.month == 1
-    assert dt.day == 1
+    local = dt.astimezone(zoneinfo.ZoneInfo("Asia/Jakarta"))
+    assert (local.year, local.month, local.day) == (2023, 1, 1)
 
 
 def test_parse_invalid_raises():

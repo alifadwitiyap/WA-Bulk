@@ -397,7 +397,7 @@ def render_audit():
                         "Waktu": _to_local2(e.received_at, tz2),
                         "Tipe": e.event_type or "—",
                         "Provider ID": (e.provider_message_id[:16] + "…") if e.provider_message_id and len(e.provider_message_id) > 16 else (e.provider_message_id or "—"),
-                        "Job": e.job_id or "—",
+                        "Job": str(e.job_id) if e.job_id else "—",
                         "Processed": "✅" if e.processed else "—",
                     }
                     for e in events

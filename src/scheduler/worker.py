@@ -162,6 +162,17 @@ class Worker:
             )
             return
 
+        # Guard: per-job failure cooldown. After N consecutive failures the
+        # job's battery trips and no further attempts are made until the
+        # cooldown expires (previously BatteryCounter.in_cooldown was never
+        # consulted, so this advertised safety control was inert).
+        if self.battery.in_cooldown(recipient.job_id):
+            logger.info(
+                "guard: skip recipient id=%s (job=%s in cooldown)",
+                recipient.id, recipient.job_id,
+            )
+            return
+
         # Reserve (queued/scheduled -> sending) atomically.
         if not recips.reserve_attempt(recipient):
             return  # another worker claimed it
@@ -191,6 +202,10 @@ class Worker:
             self.battery.record_success(recipient.job_id)
             self._bump_job_counts(session, recipient.job_id, sent=True)
         else:
+            # Persist the failure detail so Job Detail's Error columns are not
+            # blank (the UI reads last_error_category / last_error_message).
+            recipient.last_error_category = result.error_category
+            recipient.last_error_message = result.error_message
             self._handle_failure(session, recipient, result, job, jobs, recips)
 
     def _handle_failure(
@@ -231,11 +246,9 @@ class Worker:
             self._bump_job_counts(session, recipient.job_id, failed=True)
 
         if job is not None:
-            reached = self.battery.record_failure(job.id)
-            if reached:
-                # Sebelumnya langsung BLOCKED — sekarang jangan block, biarkan jadi FAILED via retry.
-                # Job tetap queued, recipient yang gagal akan jadi FAILED setelah max_retries → COMPLETED_WITH_ERRORS (bisa retry)
-                pass
+            self.battery.record_failure(job.id)
+        # Cooldown is enforced at the start of _process_one via
+        # battery.in_cooldown(); no job-level block is set here.
 
     def _bump_job_counts(self, session: Session, job_id: int, sent: bool = False, failed: bool = False) -> None:
         jobs = JobRepository(session)
@@ -285,6 +298,9 @@ class Worker:
     def run_once(self, session: Session) -> RecoverySummary:
         """One poll cycle: send up to batch_size due recipients."""
         recips = RecipientRepository(session)
+        # Keep the cooldown thresholds in step with hot-reloaded Settings.
+        self.battery.threshold = max(1, int(self.settings.cooldown_after_consecutive_failures))
+        self.battery.cooldown_seconds = int(self.settings.cooldown_seconds)
         batch = self.guard.batch_size()
 
         due = recips.due_recipients(utcnow(), batch)

@@ -204,6 +204,14 @@ def _render_summary(summary):
         st.dataframe(df, use_container_width=True, hide_index=True, height=320)
         st.caption(f"Pratinjau 20 baris pertama setelah normalisasi (phone → `62...`, send_at → {tz}).")
 
+    if summary.warnings:
+        with st.expander(f"⚠️ Peringatan ({len(summary.warnings)}) — baris tetap valid", expanded=len(summary.warnings) <= 5):
+            import pandas as pd
+
+            wdf = pd.DataFrame([{"Baris": w.row_index + 2, "Catatan": w.reason} for w in summary.warnings])
+            st.dataframe(wdf, use_container_width=True, hide_index=True, height=min(260, 44 + len(wdf) * 35))
+            st.caption("Peringatan tidak memblokir baris ini — tetap akan dikirim. Cek apakah memang disengaja.")
+
     if summary.errors:
         with st.expander(f"⚠️ Error validasi ({len(summary.errors)}) — klik untuk detail", expanded=len(summary.errors) <= 5):
             import pandas as pd

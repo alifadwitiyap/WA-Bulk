@@ -42,6 +42,7 @@ class ValidationSummary:
     scheduled_count: int
     sample_rows: list[NormalizedRow] = field(default_factory=list)
     errors: list[ValidationError] = field(default_factory=list)
+    warnings: list[ValidationError] = field(default_factory=list)
     normalized_rows: list[NormalizedRow] = field(default_factory=list)
 
     @property
@@ -75,6 +76,7 @@ class ImportValidator:
 
         normalized: list[NormalizedRow] = []
         errors: list[ValidationError] = []
+        warnings: list[ValidationError] = []
         seen_keys: set[str] = set()
         duplicate_indices: set[int] = set()
         # WA-Bulk Issue #22: same phone with different messages used to slip
@@ -128,7 +130,7 @@ class ImportValidator:
             # messages to the same number are legitimate (e.g. multi-template
             # campaigns). The warning is shown in the upload summary.
             if phone in seen_phones:
-                errors.append(ValidationError(
+                warnings.append(ValidationError(
                     idx,
                     f"phone {phone} juga ada di baris {seen_phones[phone] + 2} "
                     f"dengan pesan berbeda — WhatsApp bisa tandai spam. "
@@ -163,6 +165,7 @@ class ImportValidator:
             scheduled_count=len(scheduled),
             sample_rows=normalized[:20],
             errors=errors,
+            warnings=warnings,
             normalized_rows=normalized,
         )
         summary._seen_keys = seen_keys  # type: ignore[attr-defined]
