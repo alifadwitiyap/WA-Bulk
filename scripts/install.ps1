@@ -112,7 +112,9 @@ if (-not $SkipOpenwa) {
             $lines += $line
         }
     }
-    Set-Content $oenv ($lines -join "`n")
+    # Set-Content menulis array satu-elemen-per-baris; hindari -join yang rapuh
+    # terhadap escaping (pernah menghasilkan semua baris tergabung jadi satu).
+    Set-Content -Path $oenv -Value $lines -Encoding UTF8
     Ok "OpenWA/.env diset: engine=baileys, mem_limit=$OpenwaMemLimit"
 
     Warn "Kalau ini pertama kali pakai Baileys: WAJIB scan QR ulang di http://localhost:2785"
