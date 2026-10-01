@@ -1,0 +1,45 @@
+# Normalisasi line ending — WAJIB untuk skrip shell.
+#
+# Tanpa file ini, `core.autocrlf=true` (default Git for Windows) mengubah
+# scripts/docker-entrypoint.sh menjadi CRLF saat checkout. Di dalam container
+# Linux, shebang `#!/usr/bin/env bash\r` menjadi nama interpreter yang tidak
+# ada, sehingga container gagal start dengan:
+#     exec /usr/local/bin/docker-entrypoint.sh: no such file or directory
+#
+# Gejala: container wa-bulk "Restarting (255)" terus-menerus.
+
+# Skrip shell & entrypoint HARUS LF, apa pun OS-nya.
+*.sh            text eol=lf
+*.bash          text eol=lf
+docker-entrypoint.sh text eol=lf
+
+# Dockerfile & YAML: LF juga (hindari masalah parser).
+Dockerfile*     text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+.dockerignore   text eol=lf
+
+# Python: LF (konsisten lintas platform).
+*.py            text eol=lf
+*.pyi           text eol=lf
+
+# PowerShell: CRLF (Windows-native, aman untuk PS 5.1 & 7).
+*.ps1           text eol=crlf
+*.psm1          text eol=crlf
+
+# Batch files: CRLF wajib.
+*.bat           text eol=crlf
+*.cmd           text eol=crlf
+
+# File binary — jangan disentuh.
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.gif           binary
+*.ico           binary
+*.pdf           binary
+*.xlsx          binary
+*.db            binary
+*.sqlite        binary
+*.woff          binary
+*.woff2         binary
