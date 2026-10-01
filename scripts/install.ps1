@@ -160,19 +160,31 @@ Ok "Container wa-bulk jalan"
 # ── 8. Verifikasi ───────────────────────────────────────────────────
 Step 8 "Verifikasi"
 
+# Deteksi port DARI container yang benar-benar jalan (jangan hardcode 8501/8502).
+# Kalau ada docker-compose.override.yml atau mapping lain, port bisa berbeda -
+# memeriksa port yang salah membuat installer melaporkan sukses palsu.
+$containerName = (docker compose ps -q wa-bulk 2>$null | Select-Object -First 1)
+if (-not $containerName) { $containerName = "wa-bulk" }
+$uiPort = 8501; $whPort = 8502
+foreach ($line in (docker port $containerName 2>$null)) {
+    if ($line -match '8501/tcp -> .*:(\d+)') { $uiPort = [int]$Matches[1] }
+    if ($line -match '8502/tcp -> .*:(\d+)') { $whPort = [int]$Matches[1] }
+}
+Ok "Port terdeteksi: UI=$uiPort, Webhook=$whPort"
+
 $webOk = $false; $uiOk = $false
 for ($i = 1; $i -le 40; $i++) {
     if (-not $webOk) {
-        try { if ((Invoke-WebRequest "http://localhost:8502/health" -TimeoutSec 3 -UseBasicParsing).StatusCode -eq 200) { $webOk = $true } } catch {}
+        try { if ((Invoke-WebRequest "http://localhost:$whPort/health" -TimeoutSec 3 -UseBasicParsing).StatusCode -eq 200) { $webOk = $true } } catch {}
     }
     if (-not $uiOk) {
-        try { if ((Invoke-WebRequest "http://localhost:8501" -TimeoutSec 3 -UseBasicParsing).StatusCode -eq 200) { $uiOk = $true } } catch {}
+        try { if ((Invoke-WebRequest "http://localhost:$uiPort" -TimeoutSec 3 -UseBasicParsing).StatusCode -eq 200) { $uiOk = $true } } catch {}
     }
     if ($webOk -and $uiOk) { break }
     Start-Sleep -Milliseconds 750
 }
-if ($webOk) { Ok "Webhook  http://localhost:8502/health" } else { Warn "Webhook belum siap - cek: docker logs wa-bulk" }
-if ($uiOk)  { Ok "Dashboard http://localhost:8501" }       else { Warn "Dashboard belum siap - cek: docker logs wa-bulk" }
+if ($webOk) { Ok "Webhook  http://localhost:$whPort/health" } else { Warn "Webhook belum siap - cek: docker logs $containerName" }
+if ($uiOk)  { Ok "Dashboard http://localhost:$uiPort" }       else { Warn "Dashboard belum siap - cek: docker logs $containerName" }
 
 if (-not $SkipOpenwa) {
     try {
@@ -187,14 +199,14 @@ Write-Host "=============================================="
 Write-Host " Selesai"
 Write-Host "=============================================="
 Write-Host ""
-Write-Host "  Dashboard WA-Bulk : http://localhost:8501"
+Write-Host "  Dashboard WA-Bulk : http://localhost:$uiPort"
 Write-Host "  OpenWA            : http://localhost:2785"
-Write-Host "  Webhook health    : http://localhost:8502/health"
+Write-Host "  Webhook health    : http://localhost:$whPort/health"
 Write-Host ""
 Write-Host "  Langkah manual (sekali saja):" -ForegroundColor Yellow
 Write-Host "   1. Buka http://localhost:2785 -> Sessions -> scan QR (Linked Devices)"
 if (-not $SkipOpenwa) {
-    Write-Host "   2. Buka http://localhost:8501 -> menu Setup -> isi Token + Session ID"
+    Write-Host "   2. Buka http://localhost:$uiPort -> menu Setup -> isi Token + Session ID"
     Write-Host "      Token ada di OpenWA -> Settings, atau file .api-key"
 }
 Write-Host ""
