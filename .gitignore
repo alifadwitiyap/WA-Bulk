@@ -15,6 +15,7 @@ open_wa_token.txt
 .vscode/
 .idea/
 venv/
+.venv/
 .env
 *.log
 .planning/
@@ -26,3 +27,7 @@ agents/
 
 # agent-generated artifacts: kept local, not published
 .agent-artifacts/
+
+# Secrets & local-only state (NEVER publish)
+api.txt
+backups/
